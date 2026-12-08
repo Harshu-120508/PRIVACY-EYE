@@ -360,7 +360,7 @@ def test_phone_presentation_with_prior_liveness_still_blocked():
 
 
 def test_static_eyes_face_body_and_no_blink_flags_photo_or_non_human():
-    """Stationary face/eyes/body without blinks must NOT flag before 5-10s, and MUST flag once >= 6s elapse."""
+    """During 5-7s window shows INTERPRETING_LIVENESS; after >= 6s stationary/no-blink flags POTENTIAL_NON_HUMAN_OR_PHOTO."""
     from tests.test_live_decision_v2_regression import _get_test_face_frame
 
     engine = live_authenticity_engine.__class__(live_decision_v2=True)
@@ -372,10 +372,11 @@ def test_static_eyes_face_body_and_no_blink_flags_photo_or_non_human():
 
     assert res_early is not None
     assert res_early["blink_count"] == 0
-    assert res_early["assessment"] != "POTENTIAL_NON_HUMAN_OR_PHOTO"
-    assert res_early["hide_confidence_ratio"] is False
+    assert res_early["assessment"] == "INTERPRETING_LIVENESS"
+    assert res_early["hide_confidence_ratio"] is True
 
-    # Advance stationary elapsed clock past the 6s threshold (inside 5-10s window)
+    # Advance both session interpretation elapsed time and still_since past 6.0s (5-7s window complete)
+    engine._session_start_time[sess_id] -= 6.5
     engine._session_prev_rois[sess_id]["still_since"] -= 6.5
     res = engine.analyze_frame(_get_test_face_frame(shift_x=1, shift_y=0), sess_id)
 
@@ -388,24 +389,44 @@ def test_static_eyes_face_body_and_no_blink_flags_photo_or_non_human():
     assert res["motion_telemetry"]["is_static_or_photographic"] is True
 
 
-def test_blinking_and_moving_face_not_flagged_as_photographic():
-    """Natural recent blink prevents false-positive POTENTIAL_NON_HUMAN_OR_PHOTO alarm."""
+def test_blinking_and_moving_face_confirmed_real_human_after_interpretation():
+    """After 5-7s interpretation with verified blink & 3D/face motion, real human passes cleanly (even with wall contours behind)."""
     from tests.test_live_decision_v2_regression import _get_test_face_frame
 
     engine = live_authenticity_engine.__class__(live_decision_v2=True)
     sess_id = f"test_live_blink_safe_{int(time.time() * 1000)}"
     res = None
     for i in range(11):
-        res = engine.analyze_frame(_get_test_face_frame(shift_x=(i % 2)), sess_id)
+        res = engine.analyze_frame(_get_test_face_frame(shift_x=(i % 4) * 3), sess_id)
         if i == 5:
             sess = engine._blink_engine._get_or_create_session(sess_id)
             sess["blink_count"] = 2
             sess["last_blink_timestamp"] = time.time() - 0.5
+        if i == 9:
+            engine._session_start_time[sess_id] -= 6.5
 
     assert res is not None
-    assert res["assessment"] != "POTENTIAL_NON_HUMAN_OR_PHOTO"
+    assert res["assessment"] in ("REAL_HUMAN_FACE", "LIKELY_HUMAN_FACE", "HUMAN_FACE_DETECTED")
     assert res["motion_telemetry"]["eyes_blinking"] is True
     assert res["hide_confidence_ratio"] is False
+    assert res["confidence"] >= 60.0
+
+
+def test_non_rectangular_room_hull_does_not_trigger_fake_phone_attack():
+    """Over-ear headphones, fragmented room contours, or wide wall TV behind shoulder must not trigger fake phone blocks."""
+    from tests.test_live_decision_v2_regression import _get_test_face_frame
+
+    frame = cv2.imdecode(np.frombuffer(_get_test_face_frame(), np.uint8), cv2.IMREAD_COLOR)
+    # Draw wide landscape wall TV far on left background (not handheld portrait phone) + doorframe line on right
+    cv2.rectangle(frame, (15, 70), (165, 165), (25, 25, 25), -1)
+    cv2.line(frame, (520, 40), (520, 440), (60, 60, 60), 3)
+
+    detector = ScreenDetector(live_decision_v2=True)
+    f = live_authenticity_engine.detect_face(frame)
+    res = detector.analyze(frame, f["box"])
+    assert res["phone_detected"] is False
+    assert res["screen_face_associated"] is False
+
 
 
 

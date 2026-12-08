@@ -130,6 +130,11 @@ interface LiveFrameResult {
     eyes_blinking?: boolean
     eye_motion_score?: number
     body_motion_score?: number | null
+    has_3d_parallax?: boolean
+    static_duration_sec?: number
+    interpretation_elapsed_sec?: number
+    interpretation_window_sec?: number
+    interpretation_complete?: boolean
     is_static_or_photographic?: boolean
   }
   reliability: 'HIGH' | 'MEDIUM' | 'LOW'
@@ -329,6 +334,10 @@ const REASON_CODE_MAP: Record<string, { label: string; severity: 'safe' | 'warni
   STATIC_BODY_DETECTED: {
     label: 'Body / torso motionless across recent frames',
     severity: 'warning',
+  },
+  INTERPRETING_LIVENESS: {
+    label: 'Analyzing blinks, 3D parallax & motion (5-7s window)',
+    severity: 'info',
   },
 }
 
@@ -550,12 +559,15 @@ export default function LiveCameraScanPage() {
       analysisResult?.assessment === 'POSSIBLE_REPLAY'
     )
     const isCanvasPhotoBlocked = analysisResult?.assessment === 'POTENTIAL_NON_HUMAN_OR_PHOTO'
+    const isCanvasInterpreting = analysisResult?.assessment === 'INTERPRETING_LIVENESS'
     const numTicks = 58
     const tickLen = 13.5
     const tickColor = isCanvasDeviceBlocked
       ? '#EF4444'
       : isCanvasPhotoBlocked
       ? '#F59E0B'
+      : isCanvasInterpreting
+      ? '#06B6D4'
       : hasFace
       ? '#4ADE80'
       : 'rgba(74, 222, 128, 0.45)'
@@ -563,13 +575,21 @@ export default function LiveCameraScanPage() {
       ? 'rgba(239, 68, 68, 0.28)'
       : isCanvasPhotoBlocked
       ? 'rgba(245, 158, 11, 0.28)'
+      : isCanvasInterpreting
+      ? 'rgba(6, 182, 212, 0.28)'
       : 'rgba(74, 222, 128, 0.22)'
 
     ctx.save()
     ctx.strokeStyle = tickColor
     ctx.lineWidth = 2.6
     ctx.lineCap = 'round'
-    ctx.shadowColor = isCanvasDeviceBlocked ? '#EF4444' : isCanvasPhotoBlocked ? '#F59E0B' : '#4ADE80'
+    ctx.shadowColor = isCanvasDeviceBlocked
+      ? '#EF4444'
+      : isCanvasPhotoBlocked
+      ? '#F59E0B'
+      : isCanvasInterpreting
+      ? '#06B6D4'
+      : '#4ADE80'
     ctx.shadowBlur = 6
 
     for (let i = 0; i < numTicks; i++) {
@@ -751,10 +771,15 @@ export default function LiveCameraScanPage() {
     analysisResult?.assessment === 'POSSIBLE_REPLAY'
   )
   const isPotentialPhotoOrNonHuman = analysisResult?.assessment === 'POTENTIAL_NON_HUMAN_OR_PHOTO'
+  const isInterpreting = analysisResult?.assessment === 'INTERPRETING_LIVENESS'
+  const interpElapsed = analysisResult?.motion_telemetry?.interpretation_elapsed_sec ?? 0
+  const interpWindow = analysisResult?.motion_telemetry?.interpretation_window_sec ?? 6
+  const interpPct = Math.min(100, Math.round((interpElapsed / Math.max(interpWindow, 1)) * 100))
   const isHumanOutputBlocked = Boolean(
     analysisResult?.hide_confidence_ratio ||
     isExternalDevice ||
-    isPotentialPhotoOrNonHuman
+    isPotentialPhotoOrNonHuman ||
+    isInterpreting
   )
 
   return (
@@ -822,6 +847,26 @@ export default function LiveCameraScanPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* ── LEFT: CAMERA & TELEMETRY (7 Cols) ── */}
         <div className="lg:col-span-7 space-y-6">
+          {/* ── INTERPRETATION WINDOW PROGRESS BANNER (5-7s) ── */}
+          {!isExternalDevice && isInterpreting && (
+            <div className="p-4 rounded-3xl bg-brand-cyan/12 border border-brand-cyan/40 backdrop-blur-xl flex items-center justify-between gap-4 text-brand-cyan">
+              <div className="flex items-center gap-3">
+                <Activity className="w-5 h-5 animate-pulse flex-shrink-0" />
+                <div>
+                  <h4 className="text-sm font-bold text-white tracking-wide">
+                    Interpreting Real Human vs Photographic Face ({interpElapsed.toFixed(1)}s / {interpWindow.toFixed(0)}s)
+                  </h4>
+                  <p className="text-xs text-white/70">
+                    Evaluating natural eye blinking, 3D facial parallax, and motion before finalizing verdict.
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-xl bg-brand-cyan/20 border border-brand-cyan/40 font-mono text-xs font-bold flex-shrink-0">
+                {interpPct}%
+              </span>
+            </div>
+          )}
+
           {/* ── EXTERNAL PHONE / PRESENTATION ATTACK ALERT BANNER ── */}
           {isExternalDevice && (
             <motion.div
@@ -1120,9 +1165,19 @@ export default function LiveCameraScanPage() {
                         ? 'bg-status-danger/25'
                         : isPotentialPhotoOrNonHuman
                         ? 'bg-status-warning/25'
+                        : isInterpreting
+                        ? 'bg-brand-cyan/25'
                         : 'bg-status-safe/20'
                     }`}
-                    style={{ width: `${isHumanOutputBlocked ? 100 : Math.min(100, Math.max(12, conf))}%` }}
+                    style={{
+                      width: `${
+                        isInterpreting
+                          ? Math.max(15, interpPct)
+                          : isHumanOutputBlocked
+                          ? 100
+                          : Math.min(100, Math.max(12, conf))
+                      }%`,
+                    }}
                   />
                   <div className="relative z-10 flex items-center justify-between w-full">
                     <div className="flex items-center gap-2 truncate">
@@ -1132,6 +1187,8 @@ export default function LiveCameraScanPage() {
                             ? 'bg-status-danger'
                             : isPotentialPhotoOrNonHuman
                             ? 'bg-status-warning'
+                            : isInterpreting
+                            ? 'bg-brand-cyan'
                             : 'bg-status-safe'
                         }`}
                       />
@@ -1147,7 +1204,9 @@ export default function LiveCameraScanPage() {
                     </div>
                     <span className="text-xs font-mono font-extrabold text-white ml-2 flex-shrink-0">
                       {analysisResult?.face_detected
-                        ? isHumanOutputBlocked
+                        ? isInterpreting
+                          ? `${interpElapsed.toFixed(1)}s`
+                          : isHumanOutputBlocked
                           ? 'HIDDEN'
                           : `${conf.toFixed(0)}%`
                         : '—'}
@@ -1292,7 +1351,9 @@ export default function LiveCameraScanPage() {
               </span>
               <GlassBadge
                 status={
-                  isHumanOutputBlocked
+                  isInterpreting
+                    ? 'neutral'
+                    : isHumanOutputBlocked
                     ? isPotentialPhotoOrNonHuman && !isExternalDevice
                       ? 'warning'
                       : 'danger'
@@ -1307,6 +1368,8 @@ export default function LiveCameraScanPage() {
                     ? 'DEVICE BLOCKED'
                     : isPotentialPhotoOrNonHuman
                     ? 'NON-HUMAN / PHOTO'
+                    : isInterpreting
+                    ? 'INTERPRETING (5-7s)'
                     : analysisResult?.reliability
                     ? `${analysisResult.reliability} RELIABILITY`
                     : 'STANDBY'
@@ -1321,16 +1384,20 @@ export default function LiveCameraScanPage() {
                   className={`w-[110px] h-[110px] rounded-full border-4 flex flex-col items-center justify-center flex-shrink-0 ${
                     isExternalDevice
                       ? 'border-status-danger/60 bg-status-danger/10 text-status-danger'
+                      : isInterpreting
+                      ? 'border-brand-cyan/60 bg-brand-cyan/10 text-brand-cyan'
                       : 'border-status-warning/60 bg-status-warning/10 text-status-warning'
                   }`}
                 >
                   {isExternalDevice ? (
                     <Smartphone className="w-7 h-7 mb-1" />
+                  ) : isInterpreting ? (
+                    <Timer className="w-7 h-7 mb-1 animate-pulse" />
                   ) : (
                     <AlertTriangle className="w-7 h-7 mb-1" />
                   )}
                   <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
-                    NO RATIO
+                    {isInterpreting ? `${interpElapsed.toFixed(1)}s / ${interpWindow.toFixed(0)}s` : 'NO RATIO'}
                   </span>
                 </div>
               ) : (

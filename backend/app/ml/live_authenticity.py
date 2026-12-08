@@ -1517,6 +1517,10 @@ class LiveAuthenticityEngine:
             self._session_buffers[session_id] = []
         buf = self._session_buffers[session_id]
 
+        iod_val = max(float(pose.get("iod", 20.0)), 1.0)
+        eye_mid_x = (landmarks["left_eye"][0] + landmarks["right_eye"][0]) / 2.0
+        eye_mid_y = (landmarks["left_eye"][1] + landmarks["right_eye"][1]) / 2.0
+
         frame_metrics = {
             "timestamp": time.time(),
             "box": face_box,
@@ -1528,6 +1532,8 @@ class LiveAuthenticityEngine:
             "eye_diff": eye_diff,
             "body_diff": body_diff,
             "body_roi_available": body_roi_available,
+            "nose_rel_x": (landmarks["nose_tip"][0] - eye_mid_x) / iod_val,
+            "nose_rel_y": (landmarks["nose_tip"][1] - eye_mid_y) / iod_val,
         }
         buf.append(frame_metrics)
         if len(buf) > 30:
@@ -1743,8 +1749,12 @@ class LiveAuthenticityEngine:
         else:
             is_liveness_proven = bool(has_turned and is_blinking_regularly)
 
-        # Static eyes / face / body + non-blinking photographic/non-human detector (requires 6s inside 5-10s window)
+        # Static eyes / face / body + non-blinking + 3D parallax evaluation (5-7s interpretation window)
+        INTERPRETATION_WINDOW_SEC = 6.0
         now_ts = time.time()
+        session_start_ts = self._session_start_time.setdefault(session_id, now_ts)
+        interpretation_elapsed_sec = max(0.0, now_ts - session_start_ts)
+
         recent_buf = buf[-12:]
         eye_diffs = [m["eye_diff"] for m in recent_buf if m.get("eye_diff") is not None]
         body_diffs = [m["body_diff"] for m in recent_buf if m.get("body_diff") is not None]
@@ -1765,11 +1775,26 @@ class LiveAuthenticityEngine:
             or physiological_jitter >= 1.5
         )
 
+        # 3D perspective parallax across full buffer (real 3D heads deform internally unlike flat 2D prints)
+        nose_rxs = [m["nose_rel_x"] for m in buf if m.get("nose_rel_x") is not None]
+        nose_rys = [m["nose_rel_y"] for m in buf if m.get("nose_rel_y") is not None]
+        mouths_full = [m["pose"]["mouth_ratio"] for m in buf] if buf else [pose["mouth_ratio"]]
+        has_3d_parallax = bool(
+            len(buf) >= 6
+            and (
+                (nose_rxs and (max(nose_rxs) - min(nose_rxs)) >= 0.04)
+                or (nose_rys and (max(nose_rys) - min(nose_rys)) >= 0.035)
+                or yaw_span >= 4.0
+                or pitch_span >= 3.5
+                or (max(mouths_full) - min(mouths_full)) >= 0.07
+            )
+        )
+
         body_tracked = bool(len(body_diffs) >= 5)
         body_moving = bool(body_tracked and (body_motion_score >= 3.5 or max(body_diffs) >= 5.0))
         eyes_not_blinking = bool(
             (not blink_res["is_timer_paused"])
-            and (effective_blinks == 0 or sec_since_blink >= 6.0)
+            and (effective_blinks == 0 or sec_since_blink >= INTERPRETATION_WINDOW_SEC)
         )
         any_part_static = bool((not eyes_moving) or (not face_moving) or (body_tracked and not body_moving))
 
@@ -1790,9 +1815,9 @@ class LiveAuthenticityEngine:
 
         is_static_or_photographic = bool(
             len(buf) >= 10
-            and any_part_static
             and eyes_not_blinking
-            and static_duration_sec >= 6.0
+            and (static_duration_sec >= INTERPRETATION_WINDOW_SEC or (interpretation_elapsed_sec >= INTERPRETATION_WINDOW_SEC and effective_blinks == 0 and not has_3d_parallax))
+            and (any_part_static or not has_3d_parallax)
         )
         motion_telemetry = {
             "eye_moving": eyes_moving,
@@ -1800,9 +1825,13 @@ class LiveAuthenticityEngine:
             "body_moving": body_moving if body_tracked else None,
             "body_tracked": body_tracked,
             "eyes_blinking": not eyes_not_blinking,
+            "has_3d_parallax": has_3d_parallax,
             "eye_motion_score": eye_motion_score,
             "body_motion_score": body_motion_score if body_tracked else None,
             "static_duration_sec": round(static_duration_sec, 1),
+            "interpretation_elapsed_sec": round(interpretation_elapsed_sec, 1),
+            "interpretation_window_sec": INTERPRETATION_WINDOW_SEC,
+            "interpretation_complete": bool(interpretation_elapsed_sec >= INTERPRETATION_WINDOW_SEC),
             "is_static_or_photographic": is_static_or_photographic,
         }
 
@@ -2001,7 +2030,24 @@ class LiveAuthenticityEngine:
                 user_message = "Suspicious visual patterns detected. Please face the camera naturally away from reflections."
                 reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=1, is_attack_verdict=False)
 
-            # Case V2-4b: Static eyes / face / body with no blinking -> POTENTIAL_NON_HUMAN_OR_PHOTO
+            # Case V2-4a: 5-7 Second Interpretation Window (gather blinking, 3D parallax, ocular/body motion)
+            elif interpretation_elapsed_sec < INTERPRETATION_WINDOW_SEC:
+                confidence = 0.0
+                liveness_score = 0.0
+                hide_confidence_ratio = True
+                assessment = "INTERPRETING_LIVENESS"
+                category_label = "Analyzing human vs photo (5-7s)"
+                explanation = (
+                    f"Collecting multi-frame biological evidence: blinks ({effective_blinks}), 3D head parallax, "
+                    f"eye gaze, and body vitality ({interpretation_elapsed_sec:.1f}s / {INTERPRETATION_WINDOW_SEC:.0f}s)."
+                )
+                user_message = (
+                    f"Interpreting real human vs photographic face ({interpretation_elapsed_sec:.1f}s / "
+                    f"{INTERPRETATION_WINDOW_SEC:.0f}s) — blink and look naturally."
+                )
+                reliability = "MEDIUM"
+
+            # Case V2-4b: Static eyes / face / body or missing 3D parallax with no blinking -> POTENTIAL_NON_HUMAN_OR_PHOTO
             elif is_static_or_photographic:
                 confidence = 0.0
                 liveness_score = 0.0
@@ -2010,14 +2056,19 @@ class LiveAuthenticityEngine:
                 assessment = "POTENTIAL_NON_HUMAN_OR_PHOTO"
                 category_label = "Potential non-human or photographic face"
                 explanation = (
-                    "Eyes, face, or body appear stationary and no eye blinking was detected across recent frames, "
+                    "After 6 seconds of observation, eyes/face/body appear stationary or flat without eye blinking, "
                     "indicating a potential non-human or photographic facial presentation."
                 )
-                user_message = "Stationary eyes/face/body with no blinking detected: potential non-human or photographic face."
+                user_message = "Stationary/2D face with no blinking detected: potential non-human or photographic face."
                 reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=2, is_attack_verdict=True)
 
-            # Case V2-5: Active Liveness Proven
-            elif is_liveness_proven:
+            # Case V2-5: Active Liveness Proven or Living Human Verified after 5-7s Interpretation
+            elif is_liveness_proven or (
+                not eyes_not_blinking
+                and (has_3d_parallax or eyes_moving)
+                and (face_moving or (body_tracked and body_moving))
+                and ffhq_res.get("is_organic", True)
+            ):
                 has_continuous_liveness = bool(
                     has_slid
                     or effective_blinks >= 2
@@ -2025,6 +2076,7 @@ class LiveAuthenticityEngine:
                     or guided_protocol["task_3_rotation"]["marked"]
                     or yaw_span >= 14.0
                     or disp_rate > 0.22
+                    or (has_3d_parallax and effective_blinks >= 1)
                 )
                 if has_continuous_liveness:
                     calc_conf = 87.0 + min(7.5, (vitality_flux * 1.5) + (min(effective_blinks, 5) * 0.4))
@@ -2264,6 +2316,8 @@ class LiveAuthenticityEngine:
             is_liveness_proven = False
         if assessment == "EXTERNAL_DEVICE_DETECTED":
             reason_codes.append("EXTERNAL_DEVICE_DETECTED")
+        elif assessment == "INTERPRETING_LIVENESS":
+            reason_codes.append("INTERPRETING_LIVENESS")
         elif assessment == "POTENTIAL_NON_HUMAN_OR_PHOTO":
             reason_codes.extend(["POTENTIAL_NON_HUMAN_OR_PHOTO", "PHOTOGRAPHIC_FACIAL_SUSPECTED"])
             if not eyes_moving:
@@ -2274,7 +2328,7 @@ class LiveAuthenticityEngine:
                 reason_codes.append("STATIC_BODY_DETECTED")
 
         # Apply Temporal Confidence Smoothing (EMA, alpha=0.35)
-        if assessment not in ("POSSIBLE_REPLAY", "POSSIBLE_FACE_SWAP", "EXTERNAL_DEVICE_DETECTED", "POTENTIAL_NON_HUMAN_OR_PHOTO"):
+        if assessment not in ("POSSIBLE_REPLAY", "POSSIBLE_FACE_SWAP", "EXTERNAL_DEVICE_DETECTED", "POTENTIAL_NON_HUMAN_OR_PHOTO", "INTERPRETING_LIVENESS"):
             prev_conf = self._session_smoothed_confidence.get(session_id, confidence)
             if prev_conf == 0.0 and confidence >= 60.0:
                 smoothed_conf = confidence

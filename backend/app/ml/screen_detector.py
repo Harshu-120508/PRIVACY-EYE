@@ -39,6 +39,20 @@ class ScreenDetector:
             return self.live_decision_v2
         return is_live_decision_v2()
 
+    @staticmethod
+    def _polygon_edge_support(edge_map: np.ndarray, approx: np.ndarray) -> Tuple[float, float]:
+        """Measure continuous physical edge coverage along each polygon side (rejects air-bridging hulls)."""
+        pts = approx.reshape(-1, 2)
+        eh, ew = edge_map.shape
+        covs = []
+        ts = np.linspace(0.0, 1.0, 20)
+        for i in range(len(pts)):
+            p1, p2 = pts[i], pts[(i + 1) % len(pts)]
+            xs = np.clip((p1[0] * (1.0 - ts) + p2[0] * ts).astype(int), 0, ew - 1)
+            ys = np.clip((p1[1] * (1.0 - ts) + p2[1] * ts).astype(int), 0, eh - 1)
+            covs.append(float(np.mean(edge_map[ys, xs] > 0)))
+        return min(covs), float(np.mean(covs))
+
     def detect_display_bezels(
         self, img_bgr: np.ndarray
     ) -> List[Dict[str, Any]]:
@@ -58,10 +72,12 @@ class ScreenDetector:
         max_screen_area = (w * h) * 0.98
 
         # Multi-scale edge thresholds for varying lighting environments
+        support_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         for canny_lo, canny_hi in [(30, 100), (20, 80)]:
             edges = cv2.Canny(blurred, canny_lo, canny_hi)
             kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
             dilated = cv2.dilate(edges, kernel, iterations=1)
+            edge_support_map = cv2.dilate(edges, support_kernel)
             contours, _ = cv2.findContours(dilated, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
 
             for cnt in contours:
@@ -92,11 +108,18 @@ class ScreenDetector:
                             extent = float(area) / float(rect_area) if rect_area > 0 else 0.0
                             approx_area = abs(cv2.contourArea(approx))
                             approx_extent = float(approx_area) / float(rect_area) if rect_area > 0 else 0.0
-                            if extent < 0.65 or approx_extent < 0.65:
+                            (_, _), (mw, mh), _ = cv2.minAreaRect(approx)
+                            min_rect_fill = float(approx_area) / float(max(mw * mh, 1.0))
+                            if extent < 0.65 or approx_extent < 0.65 or min_rect_fill < 0.86:
                                 continue
 
                             # Handheld/presentation screens do not cover the entire viewport (>55% of frame or touching outer margins)
                             if (area / (w * h)) > 0.55 or (bx <= 4 and by <= 4 and bw >= w - 8):
+                                continue
+
+                            # Real devices have continuous physical bezel edges along all polygon sides (not head/shoulder hulls)
+                            min_side_cov, avg_side_cov = self._polygon_edge_support(edge_support_map, approx)
+                            if min_side_cov < 0.62 or avg_side_cov < 0.78:
                                 continue
 
                             device_type = "SMARTPHONE" if (0.38 <= aspect <= 0.85 or 1.25 <= aspect <= 2.65) else "SCREEN_OR_TABLET"
@@ -422,11 +445,19 @@ class ScreenDetector:
             face_area = fw * fh
             area_ratio = float(screen_area / max(face_area, 1))
             aspect_ratio = float(best_associated_screen.get("aspect_ratio", s_box[2] / max(s_box[3], 1)))
-            if aspect_ratio >= 1.15 and (screen_area / frame_area) >= 0.60 and area_ratio > 6.5 and signals["moire_score"] < 0.45:
+            if aspect_ratio >= 1.15 and (screen_area / frame_area) >= 0.45 and area_ratio > 6.5 and signals["moire_score"] < 0.45:
                 is_background_display = True
 
         reason_codes = []
         user_message = None
+
+        has_handheld_or_enclosing_screen = bool(
+            face_inside_screen
+            or any(
+                s.get("aspect_ratio", 1.0) <= 1.05 or self.calculate_iof(face_box, s["box"]) >= 0.25
+                for s in screens
+            )
+        )
 
         # Presentation Attack Confidence Logic: external screens/phones are never overridden by prior liveness
         if is_background_display:
@@ -491,12 +522,12 @@ class ScreenDetector:
             # Case A: External phone / device seen in scene beside face (suppresses human confidence upstream)
             presentation_attack_confidence = round(float(signals["moire_score"] * 0.20), 2)
             is_attack = False
-            if phone_in_scene:
+            if has_handheld_or_enclosing_screen:
                 reason_codes.append("EXTERNAL_DEVICE_DETECTED")
                 user_message = "External mobile phone or electronic device detected in scene."
 
         return {
-            "phone_detected": phone_in_scene or (has_perimeter_bezel and not is_liveness_proven if not self.is_v2_enabled() else False),
+            "phone_detected": has_handheld_or_enclosing_screen or (has_perimeter_bezel and not is_liveness_proven if not self.is_v2_enabled() else False),
             "screen_face_associated": face_inside_screen or (has_perimeter_bezel and not is_liveness_proven if not self.is_v2_enabled() else False),
             "presentation_attack": is_attack,
             "phone_object_confidence": screen_conf,
