@@ -47,37 +47,42 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Auto-refresh on 401
+// Auto-refresh or fall back cleanly to sign-in-less guest access on 401
 api.interceptors.response.use(
   (r) => r,
   async (err: AxiosError) => {
-    if (err.response?.status === 401 && !err.config?.url?.includes('/auth/login') && !err.config?.url?.includes('/auth/refresh')) {
+    const config = err.config as (typeof err.config & { _retriedAnonymous?: boolean }) | undefined
+    if (err.response?.status === 401 && config && !config._retriedAnonymous && !config.url?.includes('/auth/login') && !config.url?.includes('/auth/refresh')) {
       const refresh = Cookies.get('refresh_token')
-      try {
-        const res = await axios.post(`${BASE_URL}/auth/refresh`, { refresh_token: refresh }, { withCredentials: true })
-        const { access_token } = res.data
-        Cookies.set('access_token', access_token, { secure: window.location.protocol === 'https:', sameSite: 'lax', expires: 7 })
-        Cookies.set('logged_in', 'true', { secure: window.location.protocol === 'https:', sameSite: 'lax', expires: 7 })
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('access_token', access_token)
-          localStorage.setItem('logged_in', 'true')
+      if (refresh) {
+        try {
+          const res = await axios.post(`${BASE_URL}/auth/refresh`, { refresh_token: refresh }, { withCredentials: true })
+          const { access_token } = res.data
+          Cookies.set('access_token', access_token, { secure: window.location.protocol === 'https:', sameSite: 'lax', expires: 7 })
+          Cookies.set('logged_in', 'true', { secure: window.location.protocol === 'https:', sameSite: 'lax', expires: 7 })
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('access_token', access_token)
+            localStorage.setItem('logged_in', 'true')
+          }
+          config.headers.Authorization = `Bearer ${access_token}`
+          return api.request(config)
+        } catch {
+          // Fall through to clear stale tokens
         }
-        if (err.config) {
-          err.config.headers.Authorization = `Bearer ${access_token}`
-          return api.request(err.config)
-        }
-      } catch {
-        Cookies.remove('access_token')
-        Cookies.remove('refresh_token')
-        Cookies.remove('logged_in')
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('refresh_token')
-          localStorage.removeItem('logged_in')
-        }
-        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/')) {
-          window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`
-        }
+      }
+
+      Cookies.remove('access_token')
+      Cookies.remove('refresh_token')
+      Cookies.remove('logged_in')
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('access_token')
+        localStorage.removeItem('refresh_token')
+        localStorage.removeItem('logged_in')
+      }
+      if (config.headers?.Authorization) {
+        delete config.headers.Authorization
+        config._retriedAnonymous = true
+        return api.request(config)
       }
     }
     return Promise.reject(err)

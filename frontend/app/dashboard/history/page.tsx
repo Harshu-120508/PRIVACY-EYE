@@ -50,11 +50,11 @@ export default function HistoryPage() {
       setItems(res.data.items || [])
       setTotal(res.data.total || 0)
     } catch {
-      router.push('/auth/login')
+      toast.error('Failed to load scan history from backend')
     } finally {
       setLoading(false)
     }
-  }, [router])
+  }, [])
 
   useEffect(() => {
     loadData(page, mediaFilter)

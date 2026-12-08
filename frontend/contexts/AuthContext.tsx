@@ -5,6 +5,18 @@ import Cookies from 'js-cookie'
 import { authApi } from '@/lib/api'
 import type { User } from '@/types'
 
+export const GUEST_USER: User = {
+  id: 'local-guest-user',
+  email: 'guest@privacyeye.local',
+  full_name: 'Guest User',
+  role: 'USER',
+  is_verified: true,
+  is_active: true,
+  scans_used_this_month: 0,
+  scans_limit: 10000,
+  created_at: new Date(0).toISOString(),
+}
+
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
@@ -17,42 +29,36 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+function clearStoredTokens() {
+  Cookies.remove('access_token')
+  Cookies.remove('refresh_token')
+  Cookies.remove('logged_in')
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
+    localStorage.removeItem('logged_in')
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [user, setUser] = useState<User | null>(GUEST_USER)
+  const [isLoading, setIsLoading] = useState<boolean>(false)
 
   const refreshUser = useCallback(async () => {
     try {
       const res = await authApi.me()
-      setUser(res.data)
+      setUser(res.data || GUEST_USER)
     } catch {
-      setUser(null)
-      Cookies.remove('access_token')
-      Cookies.remove('refresh_token')
-      Cookies.remove('logged_in')
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        localStorage.removeItem('logged_in')
-      }
+      clearStoredTokens()
+      setUser(GUEST_USER)
     } finally {
       setIsLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    // Initial session hydration on application startup
-    const hasToken =
-      Cookies.get('logged_in') ||
-      Cookies.get('access_token') ||
-      Cookies.get('refresh_token') ||
-      (typeof window !== 'undefined' && (localStorage.getItem('access_token') || localStorage.getItem('logged_in')))
-    if (hasToken) {
-      refreshUser()
-    } else {
-      setIsLoading(false)
-    }
+    refreshUser()
   }, [refreshUser])
 
   const login = async (email: string, password: string, remember_me: boolean = false) => {
@@ -60,11 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await authApi.login(email, password, remember_me)
       const userData = res.user || res.data?.user
-      if (userData) {
-        setUser(userData)
-      } else {
-        await refreshUser()
-      }
+      setUser(userData || GUEST_USER)
     } finally {
       setIsLoading(false)
     }
@@ -75,32 +77,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await authApi.register(email, password, confirm_password, full_name)
       const userData = res.user || res.data?.user
-      if (userData) {
-        setUser(userData)
-      } else {
-        await refreshUser()
-      }
+      setUser(userData || GUEST_USER)
     } finally {
       setIsLoading(false)
     }
   }
 
   const logout = async () => {
-    setIsLoading(true)
-    try {
-      await authApi.logout()
-    } finally {
-      setUser(null)
-      setIsLoading(false)
-      router.push('/auth/login')
-    }
+    clearStoredTokens()
+    await refreshUser()
+    router.push('/dashboard')
   }
 
   return (
     <AuthContext.Provider
       value={{
-        user,
-        isAuthenticated: !!user,
+        user: user || GUEST_USER,
+        isAuthenticated: true,
         isLoading,
         login,
         register,

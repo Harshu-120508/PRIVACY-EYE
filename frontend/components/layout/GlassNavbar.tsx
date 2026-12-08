@@ -1,7 +1,7 @@
 'use client'
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
   Camera,
@@ -10,17 +10,13 @@ import {
   FileText,
   ShieldCheck,
   Bell,
-  User as UserIcon,
-  LogOut,
   Key,
   Shield,
-  ExternalLink,
   ChevronDown,
   Sparkles,
   ShieldAlert,
 } from 'lucide-react'
 import clsx from 'clsx'
-import Cookies from 'js-cookie'
 import { BrandLogo } from './BrandLogo'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -42,8 +38,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export const GlassNavbar: React.FC = () => {
   const pathname = usePathname()
-  const router = useRouter()
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -61,11 +56,6 @@ export const GlassNavbar: React.FC = () => {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
-
-  const handleLogout = async () => {
-    setProfileOpen(false)
-    await logout()
-  }
 
   return (
     <>
@@ -183,10 +173,10 @@ export const GlassNavbar: React.FC = () => {
                 <div className="absolute right-0 mt-3 w-56 p-2 rounded-3xl glass-floating border border-white/15 shadow-glass-floating z-50">
                   <div className="px-3 py-2.5 border-b border-white/8">
                     <p className="text-xs font-semibold text-white truncate">
-                      {user?.full_name || user?.email || 'Authenticated User'}
+                      {user?.full_name || 'Guest User'}
                     </p>
                     <p className="text-[10px] text-white/50 font-mono mt-0.5 truncate">
-                      {user?.email || 'Active Session'} • {user?.role || 'USER'}
+                      Sign-in-less Session • {user?.role || 'USER'}
                     </p>
                   </div>
                   <div className="py-1.5 space-y-0.5">
@@ -232,15 +222,6 @@ export const GlassNavbar: React.FC = () => {
                         <span>Admin Console</span>
                       </Link>
                     )}
-                  </div>
-                  <div className="pt-1.5 border-t border-white/8">
-                    <button
-                      onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-status-danger/80 hover:text-status-danger hover:bg-status-danger/10 transition-all text-left"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Sign Out</span>
-                    </button>
                   </div>
                 </div>
               )}

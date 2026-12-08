@@ -55,6 +55,7 @@ class Settings(BaseSettings):
 
     # Feature Flags
     LIVE_DECISION_V2: bool = False
+    ALLOW_SIGNINLESS_ACCESS: bool = True
 
     # ML & Model Storage (Hugging Face Hub)
     ML_MODELS_DIR: str = "app/ml/weights"

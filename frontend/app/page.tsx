@@ -10,14 +10,11 @@ import {
   Layers,
   Activity,
   ArrowRight,
-  Lock,
   Eye,
   CheckCircle2,
   Sparkles,
   Zap,
   X,
-  User,
-  Mail,
   ChevronRight,
 } from 'lucide-react'
 import { BrandLogo } from '@/components/layout/BrandLogo'
@@ -32,9 +29,6 @@ import SpotlightCard from '@/components/reactbits/SpotlightCard'
 import DecryptedText from '@/components/reactbits/DecryptedText'
 import { AgentWaveCanvas } from '@/components/motion/AgentWaveCanvas'
 import { ScrollRevealText } from '@/components/motion/ScrollRevealText'
-import { authApi, getErrorMessage } from '@/lib/api'
-import toast from 'react-hot-toast'
-import { useRouter } from 'next/navigation'
 
 interface FeatureDetail {
   id: string
@@ -95,41 +89,7 @@ const FEATURES: FeatureDetail[] = [
 ]
 
 export default function LandingPage() {
-  const router = useRouter()
   const [selectedFeature, setSelectedFeature] = useState<FeatureDetail | null>(null)
-  const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN')
-  const [authEmail, setAuthEmail] = useState('')
-  const [authPassword, setAuthPassword] = useState('')
-  const [authConfirmPassword, setAuthConfirmPassword] = useState('')
-  const [authName, setAuthName] = useState('')
-  const [authLoading, setAuthLoading] = useState(false)
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setAuthLoading(true)
-    try {
-      if (authMode === 'LOGIN') {
-        await authApi.login(authEmail, authPassword)
-        toast.success('Access granted.')
-      } else {
-        if (authConfirmPassword && authPassword !== authConfirmPassword) {
-          toast.error('Passwords do not match.')
-          setAuthLoading(false)
-          return
-        }
-        await authApi.register(authEmail, authPassword, authConfirmPassword || authPassword, authName)
-        await authApi.login(authEmail, authPassword)
-        toast.success('Account created and verified!')
-      }
-      setAuthModalOpen(false)
-      router.push('/dashboard')
-    } catch (err) {
-      toast.error(getErrorMessage(err))
-    } finally {
-      setAuthLoading(false)
-    }
-  }
 
 
   return (
@@ -159,29 +119,23 @@ export default function LandingPage() {
 
           {/* Right Action Buttons with Liquid-Metal MotionSites finish */}
           <div className="flex items-center gap-3">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.94 }}
-              onClick={() => {
-                setAuthMode('LOGIN')
-                setAuthModalOpen(true)
-              }}
-              className="text-xs font-semibold px-4 py-2 rounded-full pill-liquid-metal text-white/90 cursor-pointer"
-            >
-              Sign In
-            </motion.button>
+            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.94 }}>
+              <Link
+                href="/dashboard/live-scan"
+                className="text-xs font-semibold px-4 py-2 rounded-full pill-liquid-metal text-white/90 inline-block"
+              >
+                Live Scan
+              </Link>
+            </motion.div>
 
-            <motion.button
-              whileHover={{ scale: 1.05, translateY: -1 }}
-              whileTap={{ scale: 0.94 }}
-              onClick={() => {
-                setAuthMode('REGISTER')
-                setAuthModalOpen(true)
-              }}
-              className="text-xs font-bold px-5 py-2 rounded-full btn-liquid-metal cursor-pointer"
-            >
-              Get Started
-            </motion.button>
+            <motion.div whileHover={{ scale: 1.05, translateY: -1 }} whileTap={{ scale: 0.94 }}>
+              <Link
+                href="/dashboard"
+                className="text-xs font-bold px-5 py-2 rounded-full btn-liquid-metal inline-block"
+              >
+                Open Workspace
+              </Link>
+            </motion.div>
           </div>
         </motion.div>
       </header>
@@ -269,16 +223,13 @@ export default function LandingPage() {
           transition={{ duration: 0.9, delay: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 mt-8 flex flex-wrap items-center justify-center gap-3"
         >
-          <button
-            onClick={() => {
-              setAuthMode('REGISTER')
-              setAuthModalOpen(true)
-            }}
-            className="px-6 py-3 rounded-xl text-sm font-semibold btn-liquid-metal inline-flex items-center gap-2 cursor-pointer"
+          <Link
+            href="/dashboard"
+            className="px-6 py-3 rounded-xl text-sm font-semibold btn-liquid-metal inline-flex items-center gap-2"
           >
             <span>Start Protection</span>
             <ArrowRight className="w-4 h-4" />
-          </button>
+          </Link>
           <Link
             href="/dashboard/live-scan"
             className="px-6 py-3 rounded-xl text-sm font-medium pill-liquid-metal text-white inline-flex items-center gap-2 backdrop-blur-xl"
@@ -496,129 +447,6 @@ export default function LandingPage() {
                   </GlassButton>
                 </Link>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── 3D MODAL: FAST AUTHENTICATION DIALOG (Login & Sign Up) ── */}
-      <AnimatePresence>
-        {authModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-canvas/80 backdrop-blur-2xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, rotateY: 15 }}
-              animate={{ opacity: 1, scale: 1, rotateY: 0 }}
-              exit={{ opacity: 0, scale: 0.92, rotateY: 15 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-              className="w-full max-w-md rounded-4xl glass-floating border border-white/20 p-8 space-y-6 shadow-glass-floating relative text-left"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-white/8">
-                <BrandLogo size="sm" />
-                <button
-                  onClick={() => setAuthModalOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Mode Toggle Tabs */}
-              <div className="flex p-1 rounded-2xl glass-surface border border-white/8">
-                <button
-                  onClick={() => setAuthMode('LOGIN')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold tracking-wide transition-all ${
-                    authMode === 'LOGIN' ? 'bg-white/10 text-white shadow-sm' : 'text-white/50'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  onClick={() => setAuthMode('REGISTER')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold tracking-wide transition-all ${
-                    authMode === 'REGISTER' ? 'bg-white/10 text-white shadow-sm' : 'text-white/50'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
-
-              <form onSubmit={handleAuthSubmit} className="space-y-4">
-                {authMode === 'REGISTER' && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-white/70">Full Name</label>
-                    <div className="relative">
-                      <User className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                      <input
-                        type="text"
-                        placeholder="Security Analyst"
-                        value={authName}
-                        onChange={(e) => setAuthName(e.target.value)}
-                        className="glass-input pl-11 text-xs"
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-white/70">Email Address</label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                    <input
-                      type="email"
-                      placeholder="analyst@enterprise.com"
-                      value={authEmail}
-                      onChange={(e) => setAuthEmail(e.target.value)}
-                      className="glass-input pl-11 text-xs"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-white/70">Password</label>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                    <input
-                      type="password"
-                      placeholder="••••••••••••"
-                      value={authPassword}
-                      onChange={(e) => setAuthPassword(e.target.value)}
-                      className="glass-input pl-11 text-xs"
-                      required
-                    />
-                  </div>
-                </div>
-
-                {authMode === 'REGISTER' && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-white/70">Confirm Password</label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-                      <input
-                        type="password"
-                        placeholder="••••••••••••"
-                        value={authConfirmPassword}
-                        onChange={(e) => setAuthConfirmPassword(e.target.value)}
-                        className="glass-input pl-11 text-xs"
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full py-3.5 rounded-2xl bg-white text-black font-bold text-xs tracking-wider uppercase shadow-md hover:bg-neutral-200 mt-2 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                >
-                  {authLoading ? 'Verifying...' : authMode === 'LOGIN' ? 'Sign In & Launch' : 'Create & Access'}
-                  <ArrowRight className="w-4 h-4" />
-                </motion.button>
-              </form>
             </motion.div>
           </div>
         )}

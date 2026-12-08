@@ -237,8 +237,8 @@ export default function PrivacyPolicyPage() {
               Privacy Sovereignty Center
             </Link>
             <span>·</span>
-            <Link href="/auth/register" className="hover:text-white transition-colors">
-              Account Registration
+            <Link href="/dashboard" className="hover:text-white transition-colors">
+              Open Dashboard
             </Link>
             <span>·</span>
             <Link href="/" className="hover:text-white transition-colors">

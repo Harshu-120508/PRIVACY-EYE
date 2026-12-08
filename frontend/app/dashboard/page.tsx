@@ -59,17 +59,13 @@ export default function DashboardPage() {
       setUser(userRes.data)
       setStats(statsRes.data)
       setRecentHistory(histRes.data.items || [])
-    } catch (err: any) {
-      if (err?.response?.status === 401) {
-        router.push('/auth/login')
-      } else {
-        toast.error('Could not load dashboard data from backend')
-      }
+    } catch {
+      toast.error('Could not load dashboard data from backend')
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [router])
+  }, [])
 
   useEffect(() => {
     loadDashboardData()

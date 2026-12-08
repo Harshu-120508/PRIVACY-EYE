@@ -9,10 +9,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, and_, delete
+from sqlalchemy.exc import IntegrityError
 import structlog
 
 from app.database.models import (
     User,
+    UserRole,
     UserSession,
     UserPreferences,
     PasswordResetToken,
@@ -300,6 +302,51 @@ class UserService:
         await db.delete(user)
         await db.flush()
         return True
+
+    GUEST_USER_ID = "local-guest-user"
+    GUEST_USER_EMAIL = "guest@privacyeye.local"
+
+    async def get_or_create_guest_user(self, db: AsyncSession) -> User:
+        """Return persistent local guest user for sign-in-less workspace mode."""
+        existing = await self.get_by_id(db, self.GUEST_USER_ID)
+        if existing:
+            return existing
+        by_email = await self.get_by_email(db, self.GUEST_USER_EMAIL)
+        if by_email:
+            return by_email
+
+        guest = User(
+            id=self.GUEST_USER_ID,
+            email=self.GUEST_USER_EMAIL,
+            hashed_password="!signinless-local-user!",
+            full_name="Guest User",
+            role=UserRole.USER,
+            is_active=True,
+            is_verified=True,
+            scans_used_this_month=0,
+            scans_limit=10000,
+        )
+        pref = UserPreferences(
+            id=str(uuid.uuid4()),
+            user_id=self.GUEST_USER_ID,
+            theme="dark",
+            language="en",
+            notifications_enabled=True,
+            privacy_mode=True,
+            cloud_processing_enabled=False,
+        )
+        try:
+            db.add(guest)
+            db.add(pref)
+            await db.commit()
+            await db.refresh(guest)
+            return guest
+        except IntegrityError:
+            await db.rollback()
+            existing_after_race = await self.get_by_id(db, self.GUEST_USER_ID)
+            if existing_after_race:
+                return existing_after_race
+            raise
 
 
 user_service = UserService()

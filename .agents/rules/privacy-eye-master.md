@@ -1,9 +1,9 @@
 # Privacy Eye Mobile — Master Context & Hard Constraints
 
 ## Setup (Section 2)
-- **Website repo folder**: `C:\Users\harsh\PRIVACY-EYE` (GitHub: `Harshu-120508/PRIVACY-EYE`)
-- **Mobile repo folder**: `C:\Users\harsh\privacy-eye-mobile`
-- **Where website models live**: `C:\Users\harsh\PRIVACY-EYE\models\manifest.json`, `C:\Users\harsh\PRIVACY-EYE\backend\app\ml\weights\`, and Hugging Face repo `<username>/privacy-eye-models` (via `tools/upload_to_huggingface.py` / `backend/app/services/model_manager.py`)
+- **Website repo folder**: `F:\PRIVACY-EYE` (GitHub: `Harshu-120508/PRIVACY-EYE`)
+- **Mobile repo folder**: `F:\privacy-eye-mobile`
+- **Where website models live**: `F:\PRIVACY-EYE\models\manifest.json`, `F:\PRIVACY-EYE\backend\app\ml\weights\`, and Hugging Face repo `<username>/privacy-eye-models` (via `tools/upload_to_huggingface.py` / `backend/app/services/model_manager.py`)
 - **Test phone(s), model and Android version**: unknown — discover in Phase 0 Human Checkpoint
 - **Call apps to support first**: WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`), Google Meet (`com.google.android.apps.tachyon`) (later: Zoom, Teams, Telegram)
 - **App name**: Privacy Eye
@@ -11,7 +11,7 @@
 - **Optional backend host**: Local FastAPI (`http://localhost:8000`) / Render / Railway (frontend deployed static/Vercel)
 
 ## Product
-Privacy Eye Mobile is an Android app (installable APK, Kotlin) that detects AI-generated or face-swapped faces during live video calls: WhatsApp, WhatsApp Business and Google Meet first. It reuses the face models trained for the Privacy Eye website (`C:\Users\harsh\PRIVACY-EYE`), converted to run only on the phone. It behaves like a call plugin: when a video call starts it asks "Start detecting?". If accepted, a small floating badge shows the risk level during the call, and detection stops when the call ends.
+Privacy Eye Mobile is an Android app (installable APK, Kotlin) that detects AI-generated or face-swapped faces during live video calls: WhatsApp, WhatsApp Business and Google Meet first. It reuses the face models trained for the Privacy Eye website (`F:\PRIVACY-EYE`), converted to run only on the phone. It behaves like a call plugin: when a video call starts it asks "Start detecting?". If accepted, a small floating badge shows the risk level during the call, and detection stops when the call ends.
 
 ## Target User Flow
 1. A call signal is detected (an incoming-call notification from a supported app, or camera in use plus call audio mode). Privacy Eye shows a heads-up prompt: **Start detecting / Not now / Never for this app**.
