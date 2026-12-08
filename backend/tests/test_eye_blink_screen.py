@@ -189,7 +189,7 @@ def test_blink_engine_30_second_reminder_without_confidence_decrease():
 
 def test_screen_detector_case_a_phone_beside_face():
     """Case A: Person holding phone beside face (IoF < 0.35) -> NOT an attack."""
-    detector = ScreenDetector()
+    detector = ScreenDetector(live_decision_v2=False)
     frame = np.ones((480, 640, 3), dtype=np.uint8) * 120
 
     # Target face in center
@@ -205,7 +205,7 @@ def test_screen_detector_case_a_phone_beside_face():
 
 def test_screen_detector_case_b_face_inside_screen_bezel():
     """Case B: Face presented inside phone bezel with high IoF -> PRESENTATION ATTACK."""
-    detector = ScreenDetector()
+    detector = ScreenDetector(live_decision_v2=False)
     frame = np.ones((480, 640, 3), dtype=np.uint8) * 80
 
     # Draw sharp rectangular smartphone bezel
@@ -250,7 +250,7 @@ def test_live_authenticity_case_b_screen_presentation_override():
 
 def test_screen_detector_handheld_mobile_phone():
     """Verify detection of a handheld smartphone with non-convex finger grips and rounded corners."""
-    detector = ScreenDetector()
+    detector = ScreenDetector(live_decision_v2=False)
     frame = np.ones((480, 640, 3), dtype=np.uint8) * 90
 
     # Draw a phone with finger tabs on left and right borders
@@ -269,22 +269,143 @@ def test_screen_detector_handheld_mobile_phone():
     assert "PHONE_PRESENTATION_DETECTED" in res["reason_codes"]
 
 
-def test_liveness_override_and_confidence_scaling():
-    """Verify that head turning and 5s blinking overrides presentation attack to 60%, scaling to 85-95% on sliding/movement."""
-    detector = ScreenDetector()
+def test_external_phone_not_overridden_by_prior_liveness():
+    """Verify that external phone/screen presentation is never overridden to non-attack even with prior liveness or tall smartphone ratio."""
+    detector = ScreenDetector(live_decision_v2=False)
     frame = np.ones((480, 640, 3), dtype=np.uint8) * 80
     cv2.rectangle(frame, (170, 70), (470, 420), (15, 15, 15), 6)
     cv2.rectangle(frame, (180, 80), (460, 410), (160, 160, 160), -1)
-    face_box = [230, 140, 170, 200]
+    # Portrait phone with area_ratio > 4.5 (like holding a smartphone close to webcam)
+    face_box = [265, 180, 110, 130]
 
-    # Without liveness proven -> flags attack
     res_static = detector.analyze(frame, face_box, is_liveness_proven=False)
     assert res_static["presentation_attack"] is True
 
-    # With liveness proven (freely turned face and blinking every 5s) -> refutes attack
+    # Even with prior liveness proven, phone screen must remain blocked (never BACKGROUND_SCREEN_NON_ATTACK)
     res_live = detector.analyze(frame, face_box, is_liveness_proven=True)
-    assert res_live["presentation_attack"] is False
-    assert res_live["presentation_attack_confidence"] == 0.0
-    assert "BACKGROUND_SCREEN_NON_ATTACK" in res_live["reason_codes"]
+    assert res_live["presentation_attack"] is True
+    assert res_live["presentation_attack_confidence"] >= 0.75
+    assert "BACKGROUND_SCREEN_NON_ATTACK" not in res_live["reason_codes"]
+
+
+def test_external_device_in_scene_blocks_real_human_and_confidence():
+    """When any mobile phone external device is seen (beside face or enclosing), real human label & confidence ratio are hidden."""
+    from tests.test_live_decision_v2_regression import _get_test_face_frame
+
+    base_bytes = _get_test_face_frame()
+    frame = cv2.imdecode(np.frombuffer(base_bytes, np.uint8), cv2.IMREAD_COLOR)
+    # Draw crisp portrait smartphone beside real face (left margin, clear of center face)
+    cv2.rectangle(frame, (24, 90), (144, 340), (12, 12, 12), 6)
+    cv2.rectangle(frame, (32, 100), (136, 330), (200, 200, 200), -1)
+
+    ok, buf = cv2.imencode(".jpg", frame)
+    assert ok
+    engine = live_authenticity_engine.__class__(live_decision_v2=True)
+    sess_id = f"test_phone_aside_{int(time.time() * 1000)}"
+    res = engine.analyze_frame(buf.tobytes(), sess_id)
+
+    assert res["face_detected"] is True
+    assert res["phone_detected"] is True
+    assert res["assessment"] in ("EXTERNAL_DEVICE_DETECTED", "POSSIBLE_REPLAY")
+    assert res["confidence"] == 0.0
+    assert res["hide_confidence_ratio"] is True
+    assert res["is_liveness_proven"] is False
+    assert "real human" not in res["category_label"].lower()
+
+
+def test_phone_presentation_with_prior_liveness_still_blocked():
+    """Reproduces screenshot bug: 18 prior blinks + active rotation must NOT allow a phone displaying a face to read as Real human face."""
+    from tests.test_live_decision_v2_regression import _get_test_face_frame
+
+    engine = live_authenticity_engine.__class__(live_decision_v2=True)
+    sess_id = f"test_prior_blinks_phone_{int(time.time() * 1000)}"
+    # Seed prior human blinks and head rotation like the user's screenshot session
+    sess_blink = engine._blink_engine._get_or_create_session(sess_id)
+    sess_blink["blink_count"] = 18
+    sess_blink["last_blink_timestamp"] = time.time() - 1.2
+    engine._session_guided_tasks[sess_id] = {
+        "smile_frames": 10,
+        "teeth_detected": True,
+        "max_mouth_ratio": 1.35,
+        "blink_count": 18,
+        "blinks_verified": True,
+        "rotation_verified": True,
+        "yaw_min": -18.0,
+        "yaw_max": 18.0,
+        "last_yaw": 0.0,
+        "rotation_frames": 10,
+        "smooth_rotations": 3,
+        "sharp_during_rotation": True,
+        "task_1_smile": {"marked": True, "mouth_ratio": 1.35, "label": "Smile Verified"},
+        "task_2_blinks": {"marked": True, "blink_count": 18, "label": "18 blinks"},
+        "task_3_rotation": {"marked": True, "yaw_span": 36.0, "label": "rotation"},
+    }
+
+    base_bytes = _get_test_face_frame()
+    frame = cv2.imdecode(np.frombuffer(base_bytes, np.uint8), cv2.IMREAD_COLOR)
+    # Tall portrait smartphone bezel enclosing the face (area_ratio > 4.5 test case too)
+    cv2.rectangle(frame, (170, 30), (470, 465), (15, 15, 15), 8)
+    ok, buf = cv2.imencode(".jpg", frame)
+    assert ok
+
+    res = engine.analyze_frame(buf.tobytes(), sess_id)
+    assert res["face_detected"] is True
+    assert res["phone_detected"] is True
+    assert res["assessment"] in ("POSSIBLE_REPLAY", "EXTERNAL_DEVICE_DETECTED")
+    assert res["confidence"] == 0.0
+    assert res["hide_confidence_ratio"] is True
+    assert res["is_liveness_proven"] is False
+    assert "BACKGROUND_SCREEN_NON_ATTACK" not in res["reason_codes"]
+    assert "real human" not in res["category_label"].lower()
+
+
+def test_static_eyes_face_body_and_no_blink_flags_photo_or_non_human():
+    """Stationary face/eyes/body without blinks must NOT flag before 5-10s, and MUST flag once >= 6s elapse."""
+    from tests.test_live_decision_v2_regression import _get_test_face_frame
+
+    engine = live_authenticity_engine.__class__(live_decision_v2=True)
+    sess_id = f"test_static_photo_nonhuman_{int(time.time() * 1000)}"
+    res_early = None
+    for i in range(10):
+        frame_bytes = _get_test_face_frame(shift_x=(i % 2), shift_y=((i % 4) // 2))
+        res_early = engine.analyze_frame(frame_bytes, sess_id)
+
+    assert res_early is not None
+    assert res_early["blink_count"] == 0
+    assert res_early["assessment"] != "POTENTIAL_NON_HUMAN_OR_PHOTO"
+    assert res_early["hide_confidence_ratio"] is False
+
+    # Advance stationary elapsed clock past the 6s threshold (inside 5-10s window)
+    engine._session_prev_rois[sess_id]["still_since"] -= 6.5
+    res = engine.analyze_frame(_get_test_face_frame(shift_x=1, shift_y=0), sess_id)
+
+    assert res["blink_count"] == 0
+    assert res["assessment"] == "POTENTIAL_NON_HUMAN_OR_PHOTO"
+    assert res["confidence"] == 0.0
+    assert res["hide_confidence_ratio"] is True
+    assert "photographic" in res["category_label"].lower()
+    assert res["motion_telemetry"]["static_duration_sec"] >= 6.0
+    assert res["motion_telemetry"]["is_static_or_photographic"] is True
+
+
+def test_blinking_and_moving_face_not_flagged_as_photographic():
+    """Natural recent blink prevents false-positive POTENTIAL_NON_HUMAN_OR_PHOTO alarm."""
+    from tests.test_live_decision_v2_regression import _get_test_face_frame
+
+    engine = live_authenticity_engine.__class__(live_decision_v2=True)
+    sess_id = f"test_live_blink_safe_{int(time.time() * 1000)}"
+    res = None
+    for i in range(11):
+        res = engine.analyze_frame(_get_test_face_frame(shift_x=(i % 2)), sess_id)
+        if i == 5:
+            sess = engine._blink_engine._get_or_create_session(sess_id)
+            sess["blink_count"] = 2
+            sess["last_blink_timestamp"] = time.time() - 0.5
+
+    assert res is not None
+    assert res["assessment"] != "POTENTIAL_NON_HUMAN_OR_PHOTO"
+    assert res["motion_telemetry"]["eyes_blinking"] is True
+    assert res["hide_confidence_ratio"] is False
+
 
 

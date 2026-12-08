@@ -131,6 +131,8 @@ class LiveAuthenticityEngine:
         self._session_blink_state: Dict[str, Dict[str, Any]] = {}
         # Guided Interactive Protocol Tasks (Smile, 3 Blinks, Smooth Rotation)
         self._session_guided_tasks: Dict[str, Dict[str, Any]] = {}
+        # Compact previous grayscale ROIs for eye and torso motion tracking
+        self._session_prev_rois: Dict[str, Dict[str, Any]] = {}
 
     def is_v2_enabled(self) -> bool:
         if self.live_decision_v2 is not None:
@@ -1352,6 +1354,59 @@ class LiveAuthenticityEngine:
 
         return False, "PENDING"
 
+    def _extract_eye_body_diffs(
+        self,
+        session_id: str,
+        img_bgr: np.ndarray,
+        face_box: List[int],
+        landmarks: Dict[str, Any],
+        pose: Dict[str, Any],
+    ) -> Tuple[Optional[float], Optional[float], bool]:
+        """Compute zero-mean grayscale frame diffs for eyes and below-face torso ROI."""
+        h, w = img_bgr.shape[:2]
+        fx, fy, fw, fh = face_box
+        gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+        prev = self._session_prev_rois.get(session_id, {})
+
+        iod = max(12.0, float(pose.get("iod", 20.0)))
+        rx = max(6, int(iod * 0.25))
+        ry = max(4, int(rx * 0.67))
+        patches = []
+        for key in ("left_eye", "right_eye"):
+            pt = landmarks.get(key)
+            if not pt:
+                continue
+            cx, cy = int(pt[0]), int(pt[1])
+            x1, y1 = max(0, cx - rx), max(0, cy - ry)
+            x2, y2 = min(w, cx + rx), min(h, cy + ry)
+            if x2 > x1 + 2 and y2 > y1 + 2:
+                crop = cv2.resize(gray[y1:y2, x1:x2], (24, 16)).astype(np.float32)
+                patches.append(crop - float(np.mean(crop)))
+        eye_strip = np.hstack(patches) if len(patches) == 2 else None
+
+        eye_diff: Optional[float] = None
+        if eye_strip is not None and prev.get("eye_strip") is not None and prev["eye_strip"].shape == eye_strip.shape:
+            eye_diff = float(np.mean(np.abs(eye_strip - prev["eye_strip"])))
+
+        bx1 = max(0, fx - int(fw * 0.45))
+        bx2 = min(w, fx + fw + int(fw * 0.45))
+        by1 = min(h, fy + fh + max(2, int(fh * 0.05)))
+        by2 = min(h, fy + int(fh * 2.1))
+        body_roi_available = bool((by2 - by1) >= max(24, int(fh * 0.25)) and (bx2 - bx1) >= max(40, int(fw * 0.60)))
+
+        body_strip = None
+        body_diff: Optional[float] = None
+        if body_roi_available:
+            body_crop = cv2.resize(gray[by1:by2, bx1:bx2], (48, 32)).astype(np.float32)
+            body_strip = body_crop - float(np.mean(body_crop))
+            if prev.get("body_strip") is not None and prev["body_strip"].shape == body_strip.shape:
+                body_diff = float(np.mean(np.abs(body_strip - prev["body_strip"])))
+
+        prev["eye_strip"] = eye_strip
+        prev["body_strip"] = body_strip
+        self._session_prev_rois[session_id] = prev
+        return eye_diff, body_diff, body_roi_available
+
     # ── 7. Multi-Frame Temporal Evidence Fusion ───────────────────────────────
     def analyze_frame(
         self,
@@ -1455,6 +1510,9 @@ class LiveAuthenticityEngine:
             challenge_status = status_str
 
         # 7. Update Session Temporal Memory
+        eye_diff, body_diff, body_roi_available = self._extract_eye_body_diffs(
+            session_id, img_bgr, face_box, landmarks, pose
+        )
         if session_id not in self._session_buffers:
             self._session_buffers[session_id] = []
         buf = self._session_buffers[session_id]
@@ -1467,6 +1525,9 @@ class LiveAuthenticityEngine:
             "replay_score": replay_res["replay_score"],
             "swap_score": swap_res["face_swap_score"],
             "quality_index": quality["quality_index"],
+            "eye_diff": eye_diff,
+            "body_diff": body_diff,
+            "body_roi_available": body_roi_available,
         }
         buf.append(frame_metrics)
         if len(buf) > 30:
@@ -1640,7 +1701,12 @@ class LiveAuthenticityEngine:
 
         # ── 10e. DYNAMIC LIVENESS & SCREENPLAY DISPROOF METRICS ─────────────
         sec_since_blink_val = blink_res.get("seconds_since_last_blink")
-        sec_since_blink = float(sec_since_blink_val) if sec_since_blink_val is not None else 999.0
+        if sec_since_blink_val is not None:
+            sec_since_blink = float(sec_since_blink_val)
+        elif not self.is_v2_enabled():
+            sec_since_blink = float(blink_res.get("continuous_observation_sec") or 0.0)
+        else:
+            sec_since_blink = 999.0
 
         if self.is_v2_enabled():
             # (a) No blink recorded must NOT count as "blinking regularly"; liveness proof requires >= 1 verified blink
@@ -1677,12 +1743,75 @@ class LiveAuthenticityEngine:
         else:
             is_liveness_proven = bool(has_turned and is_blinking_regularly)
 
+        # Static eyes / face / body + non-blinking photographic/non-human detector (requires 6s inside 5-10s window)
+        now_ts = time.time()
+        recent_buf = buf[-12:]
+        eye_diffs = [m["eye_diff"] for m in recent_buf if m.get("eye_diff") is not None]
+        body_diffs = [m["body_diff"] for m in recent_buf if m.get("body_diff") is not None]
+        eye_motion_score = round(float(np.mean(eye_diffs)), 2) if eye_diffs else 0.0
+        body_motion_score = round(float(np.mean(body_diffs)), 2) if body_diffs else 0.0
+        eyes_moving = bool(len(eye_diffs) >= 5 and (eye_motion_score >= 3.8 or max(eye_diffs) >= 5.2))
+
+        yaws_r = [m["pose"]["yaw"] for m in recent_buf]
+        pitches_r = [m["pose"]["pitch"] for m in recent_buf]
+        mouths_r = [m["pose"]["mouth_ratio"] for m in recent_buf]
+        box_xs_r = [m["box"][0] for m in recent_buf]
+        box_ys_r = [m["box"][1] for m in recent_buf]
+        face_moving = bool(
+            (max(yaws_r) - min(yaws_r)) >= 3.0
+            or (max(pitches_r) - min(pitches_r)) >= 2.5
+            or (max(mouths_r) - min(mouths_r)) >= 0.08
+            or math.hypot(max(box_xs_r) - min(box_xs_r), max(box_ys_r) - min(box_ys_r)) >= 6.0
+            or physiological_jitter >= 1.5
+        )
+
+        body_tracked = bool(len(body_diffs) >= 5)
+        body_moving = bool(body_tracked and (body_motion_score >= 3.5 or max(body_diffs) >= 5.0))
+        eyes_not_blinking = bool(
+            (not blink_res["is_timer_paused"])
+            and (effective_blinks == 0 or sec_since_blink >= 6.0)
+        )
+        any_part_static = bool((not eyes_moving) or (not face_moving) or (body_tracked and not body_moving))
+
+        roi_state = self._session_prev_rois.setdefault(session_id, {})
+        if blink_res.get("just_blinked") or len(buf) < 6 or not any_part_static:
+            if blink_res.get("just_blinked") or (len(buf) >= 6 and not any_part_static):
+                roi_state["had_motion_or_blink"] = True
+            roi_state["still_since"] = None
+            static_duration_sec = 0.0
+        else:
+            if roi_state.get("still_since") is None:
+                roi_state["still_since"] = (
+                    recent_buf[0]["timestamp"]
+                    if effective_blinks == 0 and not roi_state.get("had_motion_or_blink")
+                    else now_ts
+                )
+            static_duration_sec = max(0.0, now_ts - float(roi_state["still_since"]))
+
+        is_static_or_photographic = bool(
+            len(buf) >= 10
+            and any_part_static
+            and eyes_not_blinking
+            and static_duration_sec >= 6.0
+        )
+        motion_telemetry = {
+            "eye_moving": eyes_moving,
+            "face_moving": face_moving,
+            "body_moving": body_moving if body_tracked else None,
+            "body_tracked": body_tracked,
+            "eyes_blinking": not eyes_not_blinking,
+            "eye_motion_score": eye_motion_score,
+            "body_motion_score": body_motion_score if body_tracked else None,
+            "static_duration_sec": round(static_duration_sec, 1),
+            "is_static_or_photographic": is_static_or_photographic,
+        }
+
         # 10f. Screen / Phone Detection & Screen-Face Association (STEPS 6, 7, 8)
         screen_res = self._screen_detector.analyze(
             img_bgr,
             face_box=face_box,
             temporal_jitter=physiological_jitter,
-            is_liveness_proven=is_liveness_proven,
+            is_liveness_proven=(is_liveness_proven if not self.is_v2_enabled() else False),
             session_id=session_id if self.is_v2_enabled() else None,
         )
         if self.is_v2_enabled():
@@ -1691,10 +1820,12 @@ class LiveAuthenticityEngine:
             if screen_res["presentation_attack"]:
                 presentation_risk = max(presentation_risk, screen_res["presentation_attack_confidence"])
         else:
-            if is_liveness_proven:
-                presentation_risk = min(0.12, replay_res["replay_score"])
-            elif screen_res["presentation_attack"]:
+            if screen_res["presentation_attack"]:
                 presentation_risk = max(presentation_risk, screen_res["presentation_attack_confidence"])
+            elif screen_res["phone_detected"]:
+                presentation_risk = max(presentation_risk, max(0.75, screen_res["phone_object_confidence"]))
+            elif is_liveness_proven:
+                presentation_risk = min(0.12, replay_res["replay_score"])
 
         # Signal Telemetry
         fused_signals.append({
@@ -1724,9 +1855,23 @@ class LiveAuthenticityEngine:
         if screen_res["phone_detected"]:
             fused_signals.append({
                 "key": "phone_screen_detection",
-                "label": "Screen / Electronic Display Detected" if screen_res["presentation_attack"] else "Electronic Device in Scene (Non-Attack)",
-                "severity": "high" if screen_res["presentation_attack"] else "low",
+                "label": "Screen / Electronic Display Detected" if screen_res["presentation_attack"] else "External Mobile Device Detected (Confidence Blocked)",
+                "severity": "high",
                 "detail": screen_res["user_message"] or f"Device confidence: {screen_res['phone_object_confidence']:.2f}, Face inside screen: {screen_res['screen_face_associated']}",
+            })
+        if is_static_or_photographic:
+            static_parts = []
+            if not eyes_moving:
+                static_parts.append("eyes stationary")
+            if not face_moving:
+                static_parts.append("face stationary")
+            if body_tracked and not body_moving:
+                static_parts.append("body stationary")
+            fused_signals.append({
+                "key": "static_non_blinking_face",
+                "label": "Potential non-human or photographic facial state",
+                "severity": "high",
+                "detail": f"Detected {', '.join(static_parts)} with no recent eye blinking.",
             })
 
         criteria_evaluation = {
@@ -1769,6 +1914,7 @@ class LiveAuthenticityEngine:
         vitality_flux = (d_yaw * 5.0) + (d_pitch * 5.0) + (d_roll * 5.0) + (disp_rate * 3.0)
         time_flux = 0.0 if self.is_v2_enabled() else (math.sin(time.time() * 2.8) * 0.5)
         user_message = None
+        hide_confidence_ratio = False
 
         if self.is_v2_enabled():
             # ── V2 DECISION LOGIC: EVIDENCE FUSION & CALIBRATED STATE MACHINE ──
@@ -1786,7 +1932,7 @@ class LiveAuthenticityEngine:
             )
 
             # Case V2-1: Insufficient Clarity / Evidence -> UNABLE_TO_DETERMINE
-            if is_low_quality:
+            if is_low_quality and not (has_phone or has_screen_face_assoc or has_screen_attack):
                 assessment = "UNABLE_TO_DETERMINE"
                 category_label = "Unable to determine authenticity"
                 explanation = (
@@ -1798,9 +1944,10 @@ class LiveAuthenticityEngine:
                 reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=1, is_attack_verdict=False)
 
             # Case V2-2: Corroborated Presentation Attack (Screen Replay) -> POSSIBLE_REPLAY
-            elif is_corroborated_screen_attack and not is_liveness_proven:
+            elif is_corroborated_screen_attack or has_screen_face_assoc:
                 confidence = 0.0
                 liveness_score = 0.0
+                hide_confidence_ratio = True
                 spatial_risk = max(spatial_risk, 0.85)
                 presentation_risk = 1.0
                 assessment = "POSSIBLE_REPLAY"
@@ -1810,8 +1957,22 @@ class LiveAuthenticityEngine:
                     "is presented through a smartphone or electronic display rather than direct human observation."
                 )
                 user_message = "A face appears to be displayed through a phone or electronic screen."
-                sig_count = 2 if (has_screen_attack and presentation_risk >= 0.65) else 2
-                reliability = compute_dynamic_reliability(quality_idx, len(buf), sig_count, is_attack_verdict=True)
+                reliability = compute_dynamic_reliability(quality_idx, len(buf), 2, is_attack_verdict=True)
+
+            # Case V2-2b: External mobile phone / device seen in scene
+            elif has_phone:
+                confidence = 0.0
+                liveness_score = 0.0
+                hide_confidence_ratio = True
+                presentation_risk = max(presentation_risk, max(0.75, float(screen_res.get("phone_object_confidence", 0.75))))
+                assessment = "EXTERNAL_DEVICE_DETECTED"
+                category_label = "External mobile phone / device detected"
+                explanation = (
+                    "An external mobile phone or electronic display is visible in the scene. "
+                    "Real human status and confidence ratio are blocked while a device is present."
+                )
+                user_message = "External mobile phone / device detected in scene. Remove the device to resume human verification."
+                reliability = compute_dynamic_reliability(quality_idx, len(buf), 2, is_attack_verdict=True)
 
             # Case V2-3: Corroborated Face Swap / Digital Manipulation -> POSSIBLE_FACE_SWAP
             elif spatial_risk >= 0.65 and not is_liveness_proven:
@@ -1839,6 +2000,21 @@ class LiveAuthenticityEngine:
                 )
                 user_message = "Suspicious visual patterns detected. Please face the camera naturally away from reflections."
                 reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=1, is_attack_verdict=False)
+
+            # Case V2-4b: Static eyes / face / body with no blinking -> POTENTIAL_NON_HUMAN_OR_PHOTO
+            elif is_static_or_photographic:
+                confidence = 0.0
+                liveness_score = 0.0
+                hide_confidence_ratio = True
+                presentation_risk = max(presentation_risk, 0.85)
+                assessment = "POTENTIAL_NON_HUMAN_OR_PHOTO"
+                category_label = "Potential non-human or photographic face"
+                explanation = (
+                    "Eyes, face, or body appear stationary and no eye blinking was detected across recent frames, "
+                    "indicating a potential non-human or photographic facial presentation."
+                )
+                user_message = "Stationary eyes/face/body with no blinking detected: potential non-human or photographic face."
+                reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=2, is_attack_verdict=True)
 
             # Case V2-5: Active Liveness Proven
             elif is_liveness_proven:
@@ -1936,12 +2112,13 @@ class LiveAuthenticityEngine:
                 reliability = compute_dynamic_reliability(quality_idx, len(buf), signal_agreement_count=1, is_attack_verdict=False)
 
         else:
-            # ── LEGACY PATH (LIVE_DECISION_V2=False) - 100% UNTOUCHED ──
-            # ── CASE 2: PRIMARY RULE — PHONE / SCREEN PRESENTATION ATTACK ───────
-            if (screen_res["presentation_attack"] or presentation_risk >= 0.55) and not is_liveness_proven:
+            # ── LEGACY PATH (LIVE_DECISION_V2=False) ────────────────────────────
+            # ── CASE 2: PHONE / SCREEN PRESENTATION ATTACK ────────────────────
+            if screen_res["presentation_attack"] or screen_res["screen_face_associated"] or (presentation_risk >= 0.55 and not is_liveness_proven):
                 # Hard 0 live-human confidence, 100% presentation risk
                 confidence = 0.0
                 liveness_score = 0.0
+                hide_confidence_ratio = True
                 spatial_risk = max(spatial_risk, 0.85)
                 presentation_risk = 1.0
                 assessment = "POSSIBLE_REPLAY"
@@ -1952,6 +2129,36 @@ class LiveAuthenticityEngine:
                 )
                 user_message = "A face appears to be displayed through a phone or electronic screen."
                 reliability = "HIGH"
+
+            # ── CASE 2B: EXTERNAL MOBILE DEVICE IN SCENE ──────────────────────
+            elif screen_res["phone_detected"]:
+                confidence = 0.0
+                liveness_score = 0.0
+                hide_confidence_ratio = True
+                presentation_risk = max(presentation_risk, max(0.75, float(screen_res.get("phone_object_confidence", 0.75))))
+                assessment = "EXTERNAL_DEVICE_DETECTED"
+                category_label = "External mobile phone / device detected"
+                explanation = (
+                    "An external mobile phone or electronic display is visible in the camera scene. "
+                    "Real human verification and confidence ratio are blocked while a device is present."
+                )
+                user_message = "External mobile phone / device detected in scene. Remove the phone to resume verification."
+                reliability = "HIGH" if screen_res.get("phone_object_confidence", 0.0) >= 0.75 else "MEDIUM"
+
+            # ── CASE 2C: STATIC EYES / FACE / BODY + NO BLINKING ──────────────
+            elif is_static_or_photographic:
+                confidence = 0.0
+                liveness_score = 0.0
+                hide_confidence_ratio = True
+                presentation_risk = max(presentation_risk, 0.85)
+                assessment = "POTENTIAL_NON_HUMAN_OR_PHOTO"
+                category_label = "Potential non-human or photographic face"
+                explanation = (
+                    "Eyes, face, or body appear stationary and no eye blinking was detected across recent frames, "
+                    "indicating a potential non-human or photographic facial presentation."
+                )
+                user_message = "Static eyes/face/body with no blinking detected: potential non-human or photographic face."
+                reliability = "MEDIUM" if quality["quality_index"] >= 50 else "LOW"
 
             # ── USER'S RULE: ACTIVE LIVENESS & PROGRESSIVE CONFIDENCE SCALING ───────
             elif is_liveness_proven:
@@ -2053,8 +2260,21 @@ class LiveAuthenticityEngine:
                 user_message = "Please follow the 3 instructions above to complete verification."
                 reliability = "MEDIUM" if quality["quality_index"] >= 50 else "LOW"
 
+        if hide_confidence_ratio:
+            is_liveness_proven = False
+        if assessment == "EXTERNAL_DEVICE_DETECTED":
+            reason_codes.append("EXTERNAL_DEVICE_DETECTED")
+        elif assessment == "POTENTIAL_NON_HUMAN_OR_PHOTO":
+            reason_codes.extend(["POTENTIAL_NON_HUMAN_OR_PHOTO", "PHOTOGRAPHIC_FACIAL_SUSPECTED"])
+            if not eyes_moving:
+                reason_codes.append("STATIC_EYES_NO_BLINK")
+            if not face_moving:
+                reason_codes.append("STATIC_FACE_DETECTED")
+            if body_tracked and not body_moving:
+                reason_codes.append("STATIC_BODY_DETECTED")
+
         # Apply Temporal Confidence Smoothing (EMA, alpha=0.35)
-        if assessment not in ("POSSIBLE_REPLAY", "POSSIBLE_FACE_SWAP"):
+        if assessment not in ("POSSIBLE_REPLAY", "POSSIBLE_FACE_SWAP", "EXTERNAL_DEVICE_DETECTED", "POTENTIAL_NON_HUMAN_OR_PHOTO"):
             prev_conf = self._session_smoothed_confidence.get(session_id, confidence)
             if prev_conf == 0.0 and confidence >= 60.0:
                 smoothed_conf = confidence
@@ -2081,6 +2301,8 @@ class LiveAuthenticityEngine:
             "assessment": assessment,
             "category_label": category_label,
             "confidence": confidence,
+            "hide_confidence_ratio": hide_confidence_ratio,
+            "motion_telemetry": motion_telemetry,
             "reliability": reliability,
             "live_human_score": live_human_score,
             "synthetic_score": synthetic_score,

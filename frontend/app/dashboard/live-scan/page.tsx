@@ -121,6 +121,17 @@ interface LiveFrameResult {
   assessment: string
   category_label: string
   confidence: number
+  hide_confidence_ratio?: boolean
+  motion_telemetry?: {
+    eye_moving?: boolean
+    face_moving?: boolean
+    body_moving?: boolean | null
+    body_tracked?: boolean
+    eyes_blinking?: boolean
+    eye_motion_score?: number
+    body_motion_score?: number | null
+    is_static_or_photographic?: boolean
+  }
   reliability: 'HIGH' | 'MEDIUM' | 'LOW'
   face_detected: boolean
   face_box?: [number, number, number, number]
@@ -294,6 +305,30 @@ const REASON_CODE_MAP: Record<string, { label: string; severity: 'safe' | 'warni
   STATIC_PHOTO_SUSPECTED: {
     label: 'Sub-physiological jitter (Static print suspected)',
     severity: 'danger',
+  },
+  EXTERNAL_DEVICE_DETECTED: {
+    label: 'External mobile phone / device visible in scene',
+    severity: 'danger',
+  },
+  POTENTIAL_NON_HUMAN_OR_PHOTO: {
+    label: 'Potential non-human or photographic face state',
+    severity: 'danger',
+  },
+  PHOTOGRAPHIC_FACIAL_SUSPECTED: {
+    label: 'Stationary facial presentation without blinking',
+    severity: 'danger',
+  },
+  STATIC_EYES_NO_BLINK: {
+    label: 'Eyes stationary and no blinking detected',
+    severity: 'danger',
+  },
+  STATIC_FACE_DETECTED: {
+    label: 'Face pose motionless across recent frames',
+    severity: 'warning',
+  },
+  STATIC_BODY_DETECTED: {
+    label: 'Body / torso motionless across recent frames',
+    severity: 'warning',
   },
 }
 
@@ -506,16 +541,35 @@ export default function LiveCameraScanPage() {
     const radX = hasFace ? rw * 0.58 : canvas.width * 0.22
     const radY = hasFace ? rh * 0.76 : canvas.height * 0.35
 
-    // 2. Green Oval with Radial Dashed Tick Marks (Matching Reference Photo media_1790505854017.png)
+    // 2. Biometric Oval with Radial Dashed Tick Marks
+    const isCanvasDeviceBlocked = Boolean(
+      analysisResult?.presentation_attack ||
+      analysisResult?.phone_detected ||
+      analysisResult?.screen_face_associated ||
+      analysisResult?.assessment === 'EXTERNAL_DEVICE_DETECTED' ||
+      analysisResult?.assessment === 'POSSIBLE_REPLAY'
+    )
+    const isCanvasPhotoBlocked = analysisResult?.assessment === 'POTENTIAL_NON_HUMAN_OR_PHOTO'
     const numTicks = 58
     const tickLen = 13.5
-    const tickColor = hasFace ? '#4ADE80' : 'rgba(74, 222, 128, 0.45)'
+    const tickColor = isCanvasDeviceBlocked
+      ? '#EF4444'
+      : isCanvasPhotoBlocked
+      ? '#F59E0B'
+      : hasFace
+      ? '#4ADE80'
+      : 'rgba(74, 222, 128, 0.45)'
+    const innerStroke = isCanvasDeviceBlocked
+      ? 'rgba(239, 68, 68, 0.28)'
+      : isCanvasPhotoBlocked
+      ? 'rgba(245, 158, 11, 0.28)'
+      : 'rgba(74, 222, 128, 0.22)'
 
     ctx.save()
     ctx.strokeStyle = tickColor
     ctx.lineWidth = 2.6
     ctx.lineCap = 'round'
-    ctx.shadowColor = '#4ADE80'
+    ctx.shadowColor = isCanvasDeviceBlocked ? '#EF4444' : isCanvasPhotoBlocked ? '#F59E0B' : '#4ADE80'
     ctx.shadowBlur = 6
 
     for (let i = 0; i < numTicks; i++) {
@@ -537,7 +591,7 @@ export default function LiveCameraScanPage() {
 
     // Faint inner reference contour
     ctx.beginPath()
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.22)'
+    ctx.strokeStyle = innerStroke
     ctx.lineWidth = 1
     ctx.shadowBlur = 0
     ctx.ellipse(cx, cy, radX, radY, 0, 0, Math.PI * 2)
@@ -689,6 +743,19 @@ export default function LiveCameraScanPage() {
   const livenessPct = analysisResult?.liveness_score ? Math.round(analysisResult.liveness_score * 100) : 0
   const syntheticPct = analysisResult?.spatial_risk ? Math.round(analysisResult.spatial_risk * 100) : 0
   const replayPct = analysisResult?.presentation_risk ? Math.round(analysisResult.presentation_risk * 100) : 0
+  const isExternalDevice = Boolean(
+    analysisResult?.phone_detected ||
+    analysisResult?.screen_face_associated ||
+    analysisResult?.presentation_attack ||
+    analysisResult?.assessment === 'EXTERNAL_DEVICE_DETECTED' ||
+    analysisResult?.assessment === 'POSSIBLE_REPLAY'
+  )
+  const isPotentialPhotoOrNonHuman = analysisResult?.assessment === 'POTENTIAL_NON_HUMAN_OR_PHOTO'
+  const isHumanOutputBlocked = Boolean(
+    analysisResult?.hide_confidence_ratio ||
+    isExternalDevice ||
+    isPotentialPhotoOrNonHuman
+  )
 
   return (
     <div className="space-y-8">
@@ -755,8 +822,8 @@ export default function LiveCameraScanPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* ── LEFT: CAMERA & TELEMETRY (7 Cols) ── */}
         <div className="lg:col-span-7 space-y-6">
-          {/* ── PRESENTATION ATTACK ALERT BANNER (Case B: Phone/Screen Presentation) ── */}
-          {analysisResult?.presentation_attack && (
+          {/* ── EXTERNAL PHONE / PRESENTATION ATTACK ALERT BANNER ── */}
+          {isExternalDevice && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -769,34 +836,39 @@ export default function LiveCameraScanPage() {
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded-md bg-status-danger/20 text-[10px] font-mono font-black text-status-danger uppercase tracking-wider">
-                      CRITICAL PRESENTATION ATTACK
+                      {analysisResult?.presentation_attack || analysisResult?.screen_face_associated
+                        ? 'CRITICAL PRESENTATION ATTACK'
+                        : 'EXTERNAL DEVICE DETECTED'}
                     </span>
                   </div>
                   <h4 className="text-base font-extrabold uppercase tracking-wide text-white">
-                    POSSIBLE SCREEN/REPLAY PRESENTATION ATTACK
+                    {analysisResult?.presentation_attack || analysisResult?.screen_face_associated
+                      ? 'POSSIBLE SCREEN/REPLAY PRESENTATION ATTACK'
+                      : 'EXTERNAL MOBILE PHONE / DEVICE IN SCENE'}
                   </h4>
                   <p className="text-xs text-white/80 leading-relaxed max-w-xl">
-                    The camera is not observing the target human directly; the detected face is being presented through a smartphone or electronic screen.
+                    {analysisResult?.user_message ||
+                      'Real human verification and confidence ratio are blocked while a mobile phone or external display device is visible.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-white/70">
                     <span>
                       Device Conf:{' '}
                       <strong className="text-white">
-                        {Math.round((analysisResult.phone_object_confidence || 0.95) * 100)}%
+                        {Math.round((analysisResult?.phone_object_confidence || 0.90) * 100)}%
                       </strong>
                     </span>
                     <span>•</span>
                     <span>
                       Face Inside Display:{' '}
                       <strong className="text-white">
-                        {Math.round((analysisResult.screen_face_association_confidence || 0.92) * 100)}%
+                        {Math.round((analysisResult?.screen_face_association_confidence || 0.0) * 100)}%
                       </strong>
                     </span>
                     <span>•</span>
                     <span>
                       Attack Risk:{' '}
                       <strong className="text-status-danger font-bold">
-                        {Math.round((analysisResult.presentation_attack_confidence || 0.94) * 100)}%
+                        {Math.round((analysisResult?.presentation_attack_confidence || replayPct / 100 || 0.75) * 100)}%
                       </strong>
                     </span>
                   </div>
@@ -805,10 +877,46 @@ export default function LiveCameraScanPage() {
 
               <div className="flex md:flex-col items-center justify-between w-full md:w-auto gap-2 px-4 py-2.5 rounded-2xl bg-status-danger/20 border border-status-danger/30 text-center flex-shrink-0">
                 <span className="text-[10px] font-mono uppercase tracking-wider text-white/60">
-                  Live Human Direct Obs
+                  Confidence Ratio
                 </span>
                 <span className="text-lg font-black font-mono text-status-danger">
-                  0%
+                  HIDDEN
+                </span>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ── STATIC / NON-BLINKING PHOTOGRAPHIC OR NON-HUMAN ALERT BANNER ── */}
+          {!isExternalDevice && isPotentialPhotoOrNonHuman && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="p-5 rounded-3xl bg-status-warning/15 border-2 border-status-warning/50 backdrop-blur-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-status-warning"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-status-warning/25 border border-status-warning/40 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <AlertTriangle className="w-6 h-6 text-status-warning animate-pulse" />
+                </div>
+                <div className="space-y-1">
+                  <span className="px-2 py-0.5 rounded-md bg-status-warning/20 text-[10px] font-mono font-black text-status-warning uppercase tracking-wider">
+                    STATIC / NO-BLINK ALERT
+                  </span>
+                  <h4 className="text-base font-extrabold uppercase tracking-wide text-white">
+                    POTENTIAL NON-HUMAN OR PHOTOGRAPHIC FACE
+                  </h4>
+                  <p className="text-xs text-white/80 leading-relaxed max-w-xl">
+                    {analysisResult?.user_message ||
+                      'Eyes, face, or body appear motionless without eye blinking detected. Blink and move naturally to verify live presence.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex md:flex-col items-center justify-between w-full md:w-auto gap-2 px-4 py-2.5 rounded-2xl bg-status-warning/20 border border-status-warning/30 text-center flex-shrink-0">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-white/60">
+                  Confidence Ratio
+                </span>
+                <span className="text-lg font-black font-mono text-status-warning">
+                  SUPPRESSED
                 </span>
               </div>
             </motion.div>
@@ -951,11 +1059,19 @@ export default function LiveCameraScanPage() {
                   </div>
                 )}
 
-                {/* Phone In Scene (Case A: Non-Attacking Phone in hand/pocket) */}
-                {analysisResult?.phone_detected && !analysisResult.presentation_attack && (
-                  <div className="px-3 py-1 rounded-full glass-surface border border-brand-blue/40 flex items-center gap-1.5 text-[11px] font-mono text-brand-blue">
+                {/* External Mobile Phone / Device In Scene Alert Pill */}
+                {isExternalDevice && (
+                  <div className="px-3 py-1 rounded-full glass-surface border border-status-danger/50 bg-status-danger/15 flex items-center gap-1.5 text-[11px] font-mono text-status-danger font-semibold">
                     <Smartphone className="w-3.5 h-3.5" />
-                    <span>Device in Scene (Holding)</span>
+                    <span>External Device Blocked</span>
+                  </div>
+                )}
+
+                {/* Static / Photographic Face Pill */}
+                {!isExternalDevice && isPotentialPhotoOrNonHuman && (
+                  <div className="px-3 py-1 rounded-full glass-surface border border-status-warning/50 bg-status-warning/15 flex items-center gap-1.5 text-[11px] font-mono text-status-warning font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Static / Photo Suspected</span>
                   </div>
                 )}
               </div>
@@ -999,22 +1115,42 @@ export default function LiveCameraScanPage() {
                 <div className="relative overflow-hidden flex items-center justify-between w-full max-w-sm h-12 px-5 rounded-2xl glass-floating border border-white/20 shadow-glass-floating backdrop-blur-2xl">
                   {/* Calibrated progress background fill */}
                   <div
-                    className="absolute inset-y-0 left-0 bg-status-safe/20 transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.max(12, conf))}%` }}
+                    className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                      isExternalDevice
+                        ? 'bg-status-danger/25'
+                        : isPotentialPhotoOrNonHuman
+                        ? 'bg-status-warning/25'
+                        : 'bg-status-safe/20'
+                    }`}
+                    style={{ width: `${isHumanOutputBlocked ? 100 : Math.min(100, Math.max(12, conf))}%` }}
                   />
                   <div className="relative z-10 flex items-center justify-between w-full">
                     <div className="flex items-center gap-2 truncate">
-                      <span className="w-2 h-2 rounded-full bg-status-safe animate-ping" />
+                      <span
+                        className={`w-2 h-2 rounded-full animate-ping ${
+                          isExternalDevice
+                            ? 'bg-status-danger'
+                            : isPotentialPhotoOrNonHuman
+                            ? 'bg-status-warning'
+                            : 'bg-status-safe'
+                        }`}
+                      />
                       <span className="text-xs font-bold tracking-wide text-white truncate">
                         {analysisResult?.face_detected
-                          ? analysisResult.category_label
+                          ? isExternalDevice && analysisResult.category_label.toLowerCase().includes('real human')
+                            ? 'External mobile phone / device detected'
+                            : analysisResult.category_label
                           : isAnalyzing
                           ? 'Analyzing...'
                           : 'Waiting for Face'}
                       </span>
                     </div>
                     <span className="text-xs font-mono font-extrabold text-white ml-2 flex-shrink-0">
-                      {analysisResult?.face_detected ? `${conf.toFixed(0)}%` : '—'}
+                      {analysisResult?.face_detected
+                        ? isHumanOutputBlocked
+                          ? 'HIDDEN'
+                          : `${conf.toFixed(0)}%`
+                        : '—'}
                     </span>
                   </div>
                 </div>
@@ -1026,10 +1162,12 @@ export default function LiveCameraScanPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <GlassCard variant="elevated" className="p-3.5 space-y-1">
               <span className="text-[10px] font-mono uppercase text-white/50 block">Liveness</span>
-              <p className="text-xl font-bold font-mono text-status-safe">
-                {analysisResult ? `${livenessPct}%` : '—'}
+              <p className={`text-xl font-bold font-mono ${isHumanOutputBlocked ? 'text-status-danger' : 'text-status-safe'}`}>
+                {analysisResult ? (isHumanOutputBlocked ? 'N/A' : `${livenessPct}%`) : '—'}
               </p>
-              <span className="text-[10px] text-white/40 block">Micro-motion</span>
+              <span className="text-[10px] text-white/40 block">
+                {isHumanOutputBlocked ? 'Suppressed' : 'Micro-motion'}
+              </span>
             </GlassCard>
 
             <GlassCard variant="elevated" className="p-3.5 space-y-1">
@@ -1153,22 +1291,61 @@ export default function LiveCameraScanPage() {
                 Inference Result
               </span>
               <GlassBadge
-                status={conf >= 80 ? 'safe' : conf >= 60 ? 'warning' : 'danger'}
-                label={analysisResult?.reliability ? `${analysisResult.reliability} RELIABILITY` : 'STANDBY'}
+                status={
+                  isHumanOutputBlocked
+                    ? isPotentialPhotoOrNonHuman && !isExternalDevice
+                      ? 'warning'
+                      : 'danger'
+                    : conf >= 80
+                    ? 'safe'
+                    : conf >= 60
+                    ? 'warning'
+                    : 'danger'
+                }
+                label={
+                  isExternalDevice
+                    ? 'DEVICE BLOCKED'
+                    : isPotentialPhotoOrNonHuman
+                    ? 'NON-HUMAN / PHOTO'
+                    : analysisResult?.reliability
+                    ? `${analysisResult.reliability} RELIABILITY`
+                    : 'STANDBY'
+                }
               />
             </div>
 
             {/* Circular Gauge & Status */}
             <div className="flex items-center gap-6">
-              <ConfidenceRing
-                value={conf}
-                size={110}
-                strokeWidth={9}
-                status={conf >= 80 ? 'safe' : conf >= 60 ? 'warning' : 'danger'}
-              />
+              {isHumanOutputBlocked ? (
+                <div
+                  className={`w-[110px] h-[110px] rounded-full border-4 flex flex-col items-center justify-center flex-shrink-0 ${
+                    isExternalDevice
+                      ? 'border-status-danger/60 bg-status-danger/10 text-status-danger'
+                      : 'border-status-warning/60 bg-status-warning/10 text-status-warning'
+                  }`}
+                >
+                  {isExternalDevice ? (
+                    <Smartphone className="w-7 h-7 mb-1" />
+                  ) : (
+                    <AlertTriangle className="w-7 h-7 mb-1" />
+                  )}
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider">
+                    NO RATIO
+                  </span>
+                </div>
+              ) : (
+                <ConfidenceRing
+                  value={conf}
+                  size={110}
+                  strokeWidth={9}
+                  status={conf >= 80 ? 'safe' : conf >= 60 ? 'warning' : 'danger'}
+                />
+              )}
               <div className="space-y-1.5 flex-1">
                 <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white leading-snug">
-                  {analysisResult?.category_label || (isCameraActive ? 'SCANNING...' : 'STANDBY')}
+                  {isExternalDevice && analysisResult?.category_label?.toLowerCase().includes('real human')
+                    ? 'External mobile phone / device detected'
+                    : analysisResult?.category_label || (isCameraActive ? 'SCANNING...' : 'STANDBY')}
                 </h2>
                 <p className="text-xs text-white/60 leading-relaxed">
                   {analysisResult?.explanation || 'Awaiting live facial stream and continuous frame buffers.'}
@@ -1176,58 +1353,64 @@ export default function LiveCameraScanPage() {
               </div>
             </div>
 
-            {/* Calibrated 5-Zone Scale Indicator */}
-            <div className="space-y-1.5 pt-2">
-              <div className="flex justify-between text-[10px] font-mono text-white/50">
-                <span className={conf < 20 && analysisResult?.face_detected ? 'text-status-danger font-bold' : ''}>
-                  &lt;20% Scam
-                </span>
-                <span className={conf >= 50 && conf <= 60 ? 'text-status-warning font-bold' : ''}>
-                  50-60% Idle
-                </span>
-                <span className={conf > 60 && conf <= 75 ? 'text-brand-cyan font-bold' : ''}>
-                  &gt;60% (1 Task)
-                </span>
-                <span className={conf > 75 && conf <= 85 ? 'text-brand-blue font-bold' : ''}>
-                  &gt;75% (2 Tasks)
-                </span>
-                <span className={conf > 85 ? 'text-status-safe font-bold' : ''}>
-                  &gt;85% Real Human
-                </span>
+            {/* Calibrated 5-Zone Scale Indicator (Hidden when confidence ratio suppressed) */}
+            {!isHumanOutputBlocked ? (
+              <div className="space-y-1.5 pt-2">
+                <div className="flex justify-between text-[10px] font-mono text-white/50">
+                  <span className={conf < 20 && analysisResult?.face_detected ? 'text-status-danger font-bold' : ''}>
+                    &lt;20% Scam
+                  </span>
+                  <span className={conf >= 50 && conf <= 60 ? 'text-status-warning font-bold' : ''}>
+                    50-60% Idle
+                  </span>
+                  <span className={conf > 60 && conf <= 75 ? 'text-brand-cyan font-bold' : ''}>
+                    &gt;60% (1 Task)
+                  </span>
+                  <span className={conf > 75 && conf <= 85 ? 'text-brand-blue font-bold' : ''}>
+                    &gt;75% (2 Tasks)
+                  </span>
+                  <span className={conf > 85 ? 'text-status-safe font-bold' : ''}>
+                    &gt;85% Real Human
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-white/10">
+                  <div
+                    className={`h-full rounded-sm transition-all duration-300 ${
+                      conf < 20 && analysisResult?.face_detected ? 'bg-status-danger shadow-glow-safe' : 'bg-status-danger/30'
+                    }`}
+                    style={{ width: '18%' }}
+                  />
+                  <div
+                    className={`h-full rounded-sm transition-all duration-300 ${
+                      conf >= 50 && conf <= 60 ? 'bg-status-warning' : 'bg-status-warning/30'
+                    }`}
+                    style={{ width: '22%' }}
+                  />
+                  <div
+                    className={`h-full rounded-sm transition-all duration-300 ${
+                      conf > 60 && conf <= 75 ? 'bg-brand-cyan' : 'bg-brand-cyan/30'
+                    }`}
+                    style={{ width: '20%' }}
+                  />
+                  <div
+                    className={`h-full rounded-sm transition-all duration-300 ${
+                      conf > 75 && conf <= 85 ? 'bg-brand-blue' : 'bg-brand-blue/30'
+                    }`}
+                    style={{ width: '20%' }}
+                  />
+                  <div
+                    className={`h-full rounded-sm transition-all duration-300 ${
+                      conf > 85 ? 'bg-status-safe shadow-[0_0_12px_#4ADE80]' : 'bg-status-safe/30'
+                    }`}
+                    style={{ width: '20%' }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-white/10">
-                <div
-                  className={`h-full rounded-sm transition-all duration-300 ${
-                    conf < 20 && analysisResult?.face_detected ? 'bg-status-danger shadow-glow-safe' : 'bg-status-danger/30'
-                  }`}
-                  style={{ width: '18%' }}
-                />
-                <div
-                  className={`h-full rounded-sm transition-all duration-300 ${
-                    conf >= 50 && conf <= 60 ? 'bg-status-warning' : 'bg-status-warning/30'
-                  }`}
-                  style={{ width: '22%' }}
-                />
-                <div
-                  className={`h-full rounded-sm transition-all duration-300 ${
-                    conf > 60 && conf <= 75 ? 'bg-brand-cyan' : 'bg-brand-cyan/30'
-                  }`}
-                  style={{ width: '20%' }}
-                />
-                <div
-                  className={`h-full rounded-sm transition-all duration-300 ${
-                    conf > 75 && conf <= 85 ? 'bg-brand-blue' : 'bg-brand-blue/30'
-                  }`}
-                  style={{ width: '20%' }}
-                />
-                <div
-                  className={`h-full rounded-sm transition-all duration-300 ${
-                    conf > 85 ? 'bg-status-safe shadow-[0_0_12px_#4ADE80]' : 'bg-status-safe/30'
-                  }`}
-                  style={{ width: '20%' }}
-                />
+            ) : (
+              <div className="p-2.5 rounded-xl bg-white/4 border border-white/10 text-[11px] font-mono text-white/60 text-center">
+                Human confidence ratio &amp; real-human classification are hidden for this state.
               </div>
-            </div>
+            )}
           </GlassCard>
 
           {/* ── "WHY?" STRUCTURED RESULT EXPLANATION (Section 18 & 64 requirement) ── */}

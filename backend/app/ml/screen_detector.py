@@ -90,13 +90,14 @@ class ScreenDetector:
                             # Calculate screen confidence based on geometric rectangularity
                             rect_area = bw * bh
                             extent = float(area) / float(rect_area) if rect_area > 0 else 0.0
-                            if extent < 0.65:
+                            approx_area = abs(cv2.contourArea(approx))
+                            approx_extent = float(approx_area) / float(rect_area) if rect_area > 0 else 0.0
+                            if extent < 0.65 or approx_extent < 0.65:
                                 continue
 
                             # Handheld/presentation screens do not cover the entire viewport (>55% of frame or touching outer margins)
-                            if self.is_v2_enabled():
-                                if (area / (w * h)) > 0.55 or (bx <= 4 and by <= 4 and bw >= w - 8):
-                                    continue
+                            if (area / (w * h)) > 0.55 or (bx <= 4 and by <= 4 and bw >= w - 8):
+                                continue
 
                             device_type = "SMARTPHONE" if (0.38 <= aspect <= 0.85 or 1.25 <= aspect <= 2.65) else "SCREEN_OR_TABLET"
                             screen_conf = min(0.98, round(0.65 + (extent * 0.25) + min(0.10, area / (w * h)), 2))
@@ -358,13 +359,16 @@ class ScreenDetector:
 
         for s in screens:
             bx, by, bw, bh = s["box"]
+            s_area = bw * bh
+            f_area = fw * fh
+            iof = self.calculate_iof(face_box, s["box"])
+            # Reject contours that closely match the face oval itself rather than an enclosing screen
+            if s_area < f_area * 1.15 and iof > 0.70 and not bezel_info["has_bezel_lines"]:
+                continue
             if self.is_v2_enabled():
-                s_area = bw * bh
-                f_area = fw * fh
                 # A screen enclosing a face must be strictly larger than the face itself
                 if s_area < f_area * 1.20:
                     continue
-            iof = self.calculate_iof(face_box, s["box"])
             is_center_in = (bx <= fcx <= bx + bw and by <= fcy <= by + bh)
             if iof > max_iof:
                 max_iof = iof
@@ -400,28 +404,32 @@ class ScreenDetector:
         screen_conf = best_associated_screen["confidence"] if best_associated_screen else (0.85 if has_perimeter_bezel else 0.0)
         assoc_conf = round(float(max_iof), 2)
 
-        # Distinguish large background wall displays (e.g., room TV / desktop monitor behind subject)
+        # Exclude contours that only wrap the face outline itself with no outer bezel
+        if not bezel_info["has_bezel_lines"] and phone_in_scene:
+            non_face_screens = [
+                s for s in screens
+                if not ((s["box"][2] * s["box"][3]) < (fw * fh * 1.20) and self.calculate_iof(face_box, s["box"]) > 0.70)
+            ]
+            screens = non_face_screens
+            phone_in_scene = len(screens) > 0
+
+        # Distinguish oversized wide wall monitors behind the subject (never handheld smartphones)
         is_background_display = False
         if best_associated_screen:
             s_box = best_associated_screen["box"]
             screen_area = s_box[2] * s_box[3]
+            frame_area = max(img_bgr.shape[0] * img_bgr.shape[1], 1)
             face_area = fw * fh
             area_ratio = float(screen_area / max(face_area, 1))
-            if area_ratio > 4.5 and signals["moire_score"] < 0.60:
+            aspect_ratio = float(best_associated_screen.get("aspect_ratio", s_box[2] / max(s_box[3], 1)))
+            if aspect_ratio >= 1.15 and (screen_area / frame_area) >= 0.60 and area_ratio > 6.5 and signals["moire_score"] < 0.45:
                 is_background_display = True
 
         reason_codes = []
         user_message = None
 
-        # Presentation Attack Confidence Logic
-        if is_liveness_proven:
-            # Active 3D head rotation and regular physiological blinking prove bona fide live human
-            is_attack = False
-            presentation_attack_confidence = 0.0
-            if phone_in_scene:
-                reason_codes.append("BACKGROUND_SCREEN_NON_ATTACK")
-                user_message = "Background display detected; live active human presence verified."
-        elif is_background_display:
+        # Presentation Attack Confidence Logic: external screens/phones are never overridden by prior liveness
+        if is_background_display:
             is_attack = False
             presentation_attack_confidence = 0.0
             reason_codes.append("BACKGROUND_SCREEN_NON_ATTACK")
@@ -451,13 +459,16 @@ class ScreenDetector:
                 reason_codes.append("SCREEN_FACE_DETECTED")
                 user_message = "A face appears to be displayed through a phone or electronic screen."
         elif has_perimeter_bezel and signals["moire_score"] >= 0.45:
-            if not self.is_v2_enabled():
+            if not self.is_v2_enabled() and not is_liveness_proven:
                 # Device bezel directly framing the face combined with screen subpixel Moiré pattern
                 is_attack = True
                 presentation_attack_confidence = min(0.98, round(0.70 + (signals["moire_score"] * 0.25) + (signals["specular_score"] * 0.10), 2))
                 reason_codes.append("PHONE_PRESENTATION_DETECTED")
                 reason_codes.append("SCREEN_FACE_DETECTED")
                 user_message = "A face appears to be displayed through a phone or electronic screen."
+            elif not self.is_v2_enabled():
+                is_attack = False
+                presentation_attack_confidence = 0.0
             else:
                 # Under V2: weight 0 until calibrated
                 is_attack = False
@@ -477,16 +488,16 @@ class ScreenDetector:
                 presentation_attack_confidence = 0.0
                 reason_codes.append("SPECULAR_MOIRE_CANDIDATE_UNCALIBRATED")
         else:
-            # Case A: Phone is in scene, but face is NOT inside phone!
+            # Case A: External phone / device seen in scene beside face (suppresses human confidence upstream)
             presentation_attack_confidence = round(float(signals["moire_score"] * 0.20), 2)
             is_attack = False
             if phone_in_scene:
-                reason_codes.append("PHONE_IN_SCENE_IRRELEVANT")
-                user_message = "Electronic device detected in scene (Direct human face verified)."
+                reason_codes.append("EXTERNAL_DEVICE_DETECTED")
+                user_message = "External mobile phone or electronic device detected in scene."
 
         return {
-            "phone_detected": phone_in_scene or (has_perimeter_bezel if not self.is_v2_enabled() else False),
-            "screen_face_associated": face_inside_screen or (has_perimeter_bezel if not self.is_v2_enabled() else False),
+            "phone_detected": phone_in_scene or (has_perimeter_bezel and not is_liveness_proven if not self.is_v2_enabled() else False),
+            "screen_face_associated": face_inside_screen or (has_perimeter_bezel and not is_liveness_proven if not self.is_v2_enabled() else False),
             "presentation_attack": is_attack,
             "phone_object_confidence": screen_conf,
             "screen_face_association_confidence": assoc_conf,
