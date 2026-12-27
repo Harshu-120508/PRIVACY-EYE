@@ -111,7 +111,10 @@ export default function AdminDashboardPage() {
   const isAdmin = user?.role === 'ADMIN'
 
   const loadData = async () => {
-    if (!isAdmin) return
+    if (!isAdmin) {
+      setLoading(false)
+      return
+    }
     setRefreshing(true)
     try {
       if (activeTab === 'overview') {

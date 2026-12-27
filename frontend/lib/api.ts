@@ -71,16 +71,18 @@ api.interceptors.response.use(
         }
       }
 
-      Cookies.remove('access_token')
-      Cookies.remove('refresh_token')
-      Cookies.remove('logged_in')
+      Cookies.remove('access_token', { path: '/' })
+      Cookies.remove('refresh_token', { path: '/' })
+      Cookies.remove('logged_in', { path: '/' })
       if (typeof window !== 'undefined') {
         localStorage.removeItem('access_token')
         localStorage.removeItem('refresh_token')
         localStorage.removeItem('logged_in')
       }
-      if (config.headers?.Authorization) {
-        delete config.headers.Authorization
+      if (!config._retriedAnonymous) {
+        if (config.headers?.Authorization) {
+          delete config.headers.Authorization
+        }
         config._retriedAnonymous = true
         return api.request(config)
       }
@@ -346,6 +348,9 @@ export function getErrorMessage(err: unknown): string {
     const data = err.response?.data
     if (typeof data?.detail === 'string') return data.detail
     if (Array.isArray(data?.detail)) return data.detail.map((d: { msg: string }) => d.msg).join(', ')
+    if (!err.response || err.code === 'ERR_NETWORK') {
+      return `Cannot reach backend at ${BASE_URL} (verify server & CORS)`
+    }
     return err.message
   }
   return 'An unexpected error occurred.'

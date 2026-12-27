@@ -14,6 +14,7 @@ module.exports = (phase) => {
 
   return {
     ...(isStandalone ? { output: 'standalone' } : isExport ? { output: 'export' } : {}),
+    trailingSlash: isExport,
     reactStrictMode: true,
     images: {
       unoptimized: isExport,

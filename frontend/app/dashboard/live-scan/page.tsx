@@ -471,11 +471,14 @@ export default function LiveCameraScanPage() {
   }
 
   // Continuous frame analysis loop
+  const isAnalyzingRef = useRef(false)
+  const frameErrorCountRef = useRef(0)
   const processFrame = useCallback(async () => {
-    if (!videoRef.current || !isCameraActive || isAnalyzing) return
+    if (!videoRef.current || !isCameraActive || isAnalyzingRef.current) return
     const video = videoRef.current
     if (video.readyState !== video.HAVE_ENOUGH_DATA) return
 
+    isAnalyzingRef.current = true
     setIsAnalyzing(true)
     try {
       const b64 = grabCurrentFrameB64()
@@ -485,14 +488,19 @@ export default function LiveCameraScanPage() {
           image_base64: b64,
           run_challenge: challengeMode,
         })
+        frameErrorCountRef.current = 0
         setAnalysisResult(res.data)
       }
-    } catch {
-      // Non-blocking frame drop
+    } catch (err) {
+      frameErrorCountRef.current += 1
+      if (frameErrorCountRef.current === 5) {
+        toast.error(getErrorMessage(err))
+      }
     } finally {
+      isAnalyzingRef.current = false
       setIsAnalyzing(false)
     }
-  }, [isCameraActive, isAnalyzing, sessionId, challengeMode])
+  }, [isCameraActive, sessionId, challengeMode])
 
   useEffect(() => {
     if (!isCameraActive) return

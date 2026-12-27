@@ -70,18 +70,22 @@ clean_origins = [o for o in cors_origins if o != "*"]
 if not clean_origins:
     clean_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
-# In production, allow verified Vercel preview/production domains; never permit catch-all regex
-origin_regex = r"^https:\/\/[a-zA-Z0-9\-_]+(\.vercel\.app)$" if settings.APP_ENV == "production" else None
+# Allow verified Privacy Eye Amplify and Vercel domains; never permit catch-all wildcard
+import inspect as _inspect
+origin_regex = r"^https:\/\/(([a-zA-Z0-9\-]+--)?privacy-eye\.amplify\.app|[a-zA-Z0-9\-_]+\.vercel\.app)$"
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=clean_origins,
-    allow_origin_regex=origin_regex,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
-    expose_headers=["X-Request-ID", "Content-Disposition"],
-)
+cors_kwargs = {
+    "allow_origins": clean_origins,
+    "allow_origin_regex": origin_regex,
+    "allow_credentials": True,
+    "allow_methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    "allow_headers": ["*"],
+    "expose_headers": ["X-Request-ID", "Content-Disposition"],
+}
+if "allow_private_network" in _inspect.signature(CORSMiddleware.__init__).parameters:
+    cors_kwargs["allow_private_network"] = True
+
+app.add_middleware(CORSMiddleware, **cors_kwargs)
 allowed_hosts = settings.ALLOWED_HOSTS
 if isinstance(allowed_hosts, str):
     allowed_hosts = [h.strip() for h in allowed_hosts.split(",") if h.strip()]

@@ -1,0 +1,13 @@
+{
+  "name": "privacy-eye",
+  "deploy": {
+    "install": "npm install",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  "routes": {
+    "/dashboard/analysis/*": {
+      "to": "/dashboard/analysis/placeholder/index.html"
+    }
+  }
+}

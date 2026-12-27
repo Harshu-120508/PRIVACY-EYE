@@ -22,8 +22,9 @@ import { format } from 'date-fns'
 import toast from 'react-hot-toast'
 import Cookies from 'js-cookie'
 
-import { authApi, analysisApi, getErrorMessage } from '@/lib/api'
-import type { User, DashboardStats, Analysis } from '@/types'
+import { analysisApi, getErrorMessage } from '@/lib/api'
+import { useAuth } from '@/contexts/AuthContext'
+import type { DashboardStats, Analysis } from '@/types'
 import { RISK_CONFIG } from '@/types'
 import { GlassCard } from '@/components/ui/GlassCard'
 import { GlassButton } from '@/components/ui/GlassButton'
@@ -32,7 +33,7 @@ import { StatusIndicator } from '@/components/ui/StatusIndicator'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
+  const { user, refreshUser } = useAuth()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [recentHistory, setRecentHistory] = useState<Analysis[]>([])
   const [loading, setLoading] = useState(true)
@@ -48,21 +49,30 @@ export default function DashboardPage() {
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const [userRes, statsRes, histRes] = await Promise.all([
-        authApi.me(),
+      const [statsRes, histRes] = await Promise.allSettled([
         analysisApi.getStats(),
         analysisApi.getHistory(1, 5),
       ])
-      setUser(userRes.data)
-      setStats(statsRes.data)
-      setRecentHistory(histRes.data.items || [])
-    } catch {
-      toast.error('Could not load dashboard data from backend')
+
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value.data)
+      }
+      if (histRes.status === 'fulfilled') {
+        setRecentHistory(histRes.value.data.items || [])
+      }
+
+      if (statsRes.status === 'rejected') {
+        toast.error(getErrorMessage(statsRes.reason))
+      } else if (histRes.status === 'rejected') {
+        toast.error(getErrorMessage(histRes.reason))
+      }
+
+      refreshUser().catch(() => {})
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [refreshUser])
 
   useEffect(() => {
     loadDashboardData()

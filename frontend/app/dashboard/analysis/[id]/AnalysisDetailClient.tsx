@@ -33,7 +33,23 @@ import { SignalBar } from '@/components/ui/SignalBar'
 
 export default function AnalysisDetailClient({ id: propId }: { id?: string }) {
   const params = useParams<{ id: string }>()
-  const id = propId || params?.id || ''
+  const [resolvedId, setResolvedId] = useState<string>(() => (propId && propId !== 'placeholder' ? propId : params?.id && params.id !== 'placeholder' ? params.id : ''))
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const m = window.location.pathname.match(/\/dashboard\/analysis\/([^/?#]+)/)
+      if (m && m[1] && m[1] !== 'placeholder') {
+        setResolvedId(m[1])
+        return
+      }
+    }
+    const candidate = propId || params?.id || ''
+    if (candidate && candidate !== 'placeholder') {
+      setResolvedId(candidate)
+    }
+  }, [propId, params?.id])
+
+  const id = resolvedId
   const router = useRouter()
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [report, setReport] = useState<Report | null>(null)
@@ -41,6 +57,8 @@ export default function AnalysisDetailClient({ id: propId }: { id?: string }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (!id || id === 'placeholder') return
+    setLoading(true)
     Promise.all([
       analysisApi.getAnalysis(id).then((r) => setAnalysis(r.data)),
       reportsApi.get(id).then((r) => setReport(r.data)).catch(() => {}),

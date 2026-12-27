@@ -48,8 +48,8 @@ export default function HistoryPage() {
       const res = await analysisApi.getHistory(p, PER_PAGE, filterType || undefined)
       setItems(res.data.items || [])
       setTotal(res.data.total || 0)
-    } catch {
-      toast.error('Failed to load scan history from backend')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -65,7 +65,7 @@ export default function HistoryPage() {
     try {
       await analysisApi.deleteAnalysis(id)
       setItems((prev) => prev.filter((item) => item.id !== id))
-      setTotal((prev) => prev - 1)
+      setTotal((prev) => Math.max(0, prev - 1))
       if (selectedItem?.id === id) setSelectedItem(null)
       toast.success('Record purged')
     } catch (err) {
@@ -321,7 +321,9 @@ export default function HistoryPage() {
                         ? 'safe'
                         : selectedItem.risk_level === 'SUSPICIOUS'
                         ? 'warning'
-                        : 'danger'
+                        : selectedItem.risk_level === 'HIGH' || selectedItem.risk_level === 'CRITICAL'
+                        ? 'danger'
+                        : 'undetermined'
                     }
                     label={selectedItem.risk_level || 'UNDETERMINED'}
                   />
