@@ -1,7 +1,6 @@
 'use client'
 import { useState, useCallback } from 'react'
 import { useDropzone } from 'react-dropzone'
-import { motion, AnimatePresence } from 'framer-motion'
 import { X, Upload, Shield, AlertTriangle, CheckCircle, HelpCircle, FileText, Download } from 'lucide-react'
 import { analysisApi, reportsApi, getErrorMessage } from '@/lib/api'
 import type { Analysis, Report } from '@/types'
@@ -92,23 +91,10 @@ export default function ScannerModal({ type, onClose, onComplete }: Props) {
   const risk = analysis?.risk_level ? RISK_CONFIG[analysis.risk_level] : null
 
   return (
-    <AnimatePresence>
-      <motion.div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-      >
-        {/* Backdrop */}
-        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/80" onClick={onClose} />
 
-        <motion.div
-          className="relative rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto glass-floating border border-white/16 shadow-glass-floating p-2"
-          initial={{ scale: 0.92, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.92, opacity: 0 }}
-          transition={{ type: 'spring', damping: 25 }}
-        >
+      <div className="relative rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto glass-floating border border-white/15 p-2">
           {/* Header */}
           <div className="flex items-center justify-between p-6 border-b border-white/8">
             <div className="flex items-center gap-3">
@@ -177,30 +163,23 @@ export default function ScannerModal({ type, onClose, onComplete }: Props) {
 
             {/* Step: Processing */}
             {step === 'processing' && (
-              <div className="py-12 text-center space-y-6">
-                <div className="relative w-20 h-20 mx-auto">
-                  <div className="w-20 h-20 rounded-full border-2 border-brand-500/20 flex items-center justify-center">
-                    <Shield className="w-9 h-9 text-brand-400" />
-                  </div>
-                  <div className="absolute inset-0 rounded-full border-2 border-t-brand-500 border-transparent animate-spin" />
-                  {/* Scan line */}
-                  <div className="absolute inset-0 overflow-hidden rounded-full">
-                    <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-brand-500 to-transparent absolute animate-scan-line" />
-                  </div>
+              <div className="py-10 text-center space-y-5">
+                <div className="w-16 h-16 mx-auto rounded-2xl border border-white/15 bg-white/5 flex items-center justify-center">
+                  <Shield className="w-7 h-7 text-white" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-white text-lg">Analyzing…</h3>
-                  <p className="text-slate-400 text-sm mt-1">Running forensic analysis and ML pipeline</p>
+                  <h3 className="font-semibold text-white text-lg">Analyzing...</h3>
+                  <p className="text-slate-400 text-sm mt-1">Running verification pipeline in memory</p>
                 </div>
                 <div className="space-y-2 text-left max-w-xs mx-auto">
-                  {['Extracting metadata', 'Running forensic analysis', 'Processing signals', 'Computing risk score'].map((s, i) => (
-                    <div key={s} className="flex items-center gap-2 text-sm text-slate-500">
-                      <div className="w-4 h-4 rounded-full border border-brand-500/40 border-t-brand-500 animate-spin" style={{ animationDelay: `${i * 0.2}s` }} />
+                  {['Extracting metadata', 'Running forensic checks', 'Processing signals', 'Computing score'].map((s) => (
+                    <div key={s} className="flex items-center gap-2 text-sm text-slate-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/50" />
                       {s}
                     </div>
                   ))}
                 </div>
-                <p className="text-xs text-slate-600">Your file will be deleted immediately after analysis</p>
+                <p className="text-xs text-slate-500">Your file is deleted from memory after analysis</p>
               </div>
             )}
 
@@ -301,8 +280,7 @@ export default function ScannerModal({ type, onClose, onComplete }: Props) {
                   >
                     {generating ? (
                       <span className="flex items-center gap-2">
-                        <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        Generating AI Report…
+                        Generating Report...
                       </span>
                     ) : (
                       <><FileText className="w-4 h-4" /> Generate Evidence Report</>
@@ -311,13 +289,12 @@ export default function ScannerModal({ type, onClose, onComplete }: Props) {
                 )}
 
                 <p className="text-xs text-slate-600 text-center">
-                  Results are probabilistic indicators only. Privacy Eye does not guarantee 100% accuracy.
+                  Results are probabilistic indicators only.
                 </p>
               </div>
             )}
           </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </div>
   )
 }

@@ -38,9 +38,9 @@ export const SignalBar: React.FC<SignalBarProps> = ({
         <span className="font-medium text-white/80">{label}</span>
         <span className="font-mono text-white/60">{normalizedValue}%</span>
       </div>
-      <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden backdrop-blur-sm">
+      <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
         <div
-          className={clsx('h-full rounded-full transition-all duration-500 ease-out', barColor)}
+          className={clsx('h-full rounded-full', barColor)}
           style={{ width: `${normalizedValue}%` }}
         />
       </div>

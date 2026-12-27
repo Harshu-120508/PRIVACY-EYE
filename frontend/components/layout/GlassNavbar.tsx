@@ -59,14 +59,12 @@ export const GlassNavbar: React.FC = () => {
 
   return (
     <>
-      {/* ── Top Floating Frosted Glass Navbar (Desktop & Tablet) ── */}
-      <header className="fixed top-4 left-0 right-0 z-50 px-4 md:px-8 max-w-7xl mx-auto pointer-events-none">
-        <div className="pointer-events-auto flex items-center justify-between px-5 py-3 rounded-3xl glass-floating border border-white/12 backdrop-blur-2xl shadow-glass-floating">
-          {/* Brand Logo */}
+      {/* Clean Top Navbar */}
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#09090b]">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between">
           <BrandLogo href="/dashboard" size="sm" />
 
-          {/* Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-1 bg-white/[0.03] p-1 rounded-2xl border border-white/6 backdrop-blur-md">
+          <nav className="hidden md:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname?.startsWith(item.href))
               const Icon = item.icon
@@ -75,16 +73,16 @@ export const GlassNavbar: React.FC = () => {
                   key={item.href}
                   href={item.href}
                   className={clsx(
-                    'relative flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium tracking-wide transition-all duration-200 select-none',
+                    'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium tracking-wide select-none',
                     isActive
-                      ? 'text-white bg-white/10 shadow-sm border border-white/15'
+                      ? 'text-white bg-white/10 border border-white/15'
                       : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
                   )}
                 >
-                  <Icon className={clsx('w-3.5 h-3.5', isActive ? 'text-brand-blue' : 'text-white/50')} />
+                  <Icon className={clsx('w-3.5 h-3.5', isActive ? 'text-white' : 'text-white/50')} />
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded-full font-mono bg-status-safe/20 text-status-safe border border-status-safe/30 animate-pulse">
+                    <span className="text-[9px] px-1.5 py-0.5 rounded font-mono bg-status-safe/15 text-status-safe border border-status-safe/30">
                       {item.badge}
                     </span>
                   )}
@@ -95,31 +93,24 @@ export const GlassNavbar: React.FC = () => {
               <Link
                 href="/dashboard/admin"
                 className={clsx(
-                  'relative flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 select-none',
+                  'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide select-none',
                   pathname?.startsWith('/dashboard/admin')
-                    ? 'text-white bg-brand-violet/20 shadow-sm border border-brand-violet/30'
-                    : 'text-brand-violet/80 hover:text-white hover:bg-brand-violet/10 border border-transparent'
+                    ? 'text-white bg-white/15 border border-white/20'
+                    : 'text-white/70 hover:text-white hover:bg-white/5 border border-transparent'
                 )}
               >
-                <ShieldAlert className="w-3.5 h-3.5 text-brand-violet" />
+                <ShieldAlert className="w-3.5 h-3.5 text-white/70" />
                 <span>Admin</span>
-                <span className="text-[9px] px-1.5 py-0.2 rounded-full font-mono bg-brand-violet/20 text-brand-violet border border-brand-violet/30">
-                  OPS
-                </span>
               </Link>
             )}
           </nav>
 
           {/* Right Action Controls */}
           <div className="flex items-center gap-2.5">
-            {/* Live Operational Status Pill */}
             <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-status-safe/10 border border-status-safe/20">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-status-safe opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-status-safe" />
-              </span>
+              <span className="inline-block rounded-full h-2 w-2 bg-status-safe" />
               <span className="text-[11px] font-semibold tracking-wider text-status-safe uppercase">
-                Active Protection
+                Active
               </span>
             </div>
 
@@ -230,9 +221,9 @@ export const GlassNavbar: React.FC = () => {
         </div>
       </header>
 
-      {/* ── Mobile Bottom Navigation Bar (< 768px) ── */}
-      <div className="md:hidden fixed bottom-3 left-3 right-3 z-50 pointer-events-none">
-        <div className="pointer-events-auto flex items-center justify-around p-2 rounded-3xl glass-floating border border-white/15 backdrop-blur-2xl shadow-glass-floating">
+      {/* Mobile Bottom Navigation Bar (< 768px) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-[#09090b]">
+        <div className="flex items-center justify-around p-2">
           {NAV_ITEMS.slice(0, 5).map((item) => {
             const isActive = pathname === item.href
             const Icon = item.icon
@@ -241,8 +232,8 @@ export const GlassNavbar: React.FC = () => {
                 key={item.href}
                 href={item.href}
                 className={clsx(
-                  'flex flex-col items-center gap-1 p-2 rounded-2xl transition-all',
-                  isActive ? 'text-white bg-white/15' : 'text-white/50 hover:text-white'
+                  'flex flex-col items-center gap-1 p-2 rounded-lg',
+                  isActive ? 'text-white bg-white/10' : 'text-white/55 hover:text-white'
                 )}
               >
                 <Icon className="w-4 h-4" />

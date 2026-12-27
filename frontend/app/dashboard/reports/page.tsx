@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   FileText,
   Download,
@@ -118,8 +117,7 @@ export default function ReportsPage() {
 
       {/* ── REPORT CARDS (Section 25 requirement) ── */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-24">
-          <div className="w-8 h-8 rounded-full border-2 border-brand-blue border-t-transparent animate-spin mb-3" />
+        <div className="flex flex-col items-center justify-center py-20">
           <p className="text-xs font-mono uppercase text-white/50">Compiling Report Catalog...</p>
         </div>
       ) : items.length === 0 ? (
@@ -206,15 +204,9 @@ export default function ReportsPage() {
       )}
 
       {/* ── DOCUMENT-STYLE GLASS REPORT INTERFACE MODAL (Section 25) ── */}
-      <AnimatePresence>
-        {activeReportDoc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-canvas/80 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-3xl max-h-[92vh] rounded-4xl glass-floating border border-white/18 p-8 md:p-10 space-y-6 shadow-glass-floating overflow-y-auto"
-            >
+      {activeReportDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+          <div className="w-full max-w-3xl max-h-[92vh] rounded-2xl glass-floating border border-white/15 p-6 md:p-8 space-y-6 overflow-y-auto">
               {/* Report Header */}
               <div className="flex items-center justify-between pb-6 border-b border-white/10">
                 <div>
@@ -406,10 +398,9 @@ export default function ReportsPage() {
                   Done
                 </GlassButton>
               </div>
-            </motion.div>
+            </div>
           </div>
         )}
-      </AnimatePresence>
     </div>
 
   )

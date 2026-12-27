@@ -201,7 +201,7 @@ export default function AssistantPage() {
                 <div
                   className={`max-w-lg p-4 rounded-3xl space-y-2 ${
                     m.sender === 'user'
-                      ? 'bg-brand-blue text-white rounded-br-sm shadow-glow-blue'
+                      ? 'bg-white/15 border border-white/25 text-white rounded-br-sm'
                       : 'glass-surface border border-white/10 text-white/90 rounded-bl-sm'
                   }`}
                 >
@@ -239,7 +239,7 @@ export default function AssistantPage() {
 
             {isThinking && (
               <div className="flex items-center gap-2 text-xs text-white/50 pl-10 font-mono">
-                <span className="w-2 h-2 rounded-full bg-brand-cyan animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-white/60" />
                 <span>Cross-referencing forensic telemetry...</span>
               </div>
             )}

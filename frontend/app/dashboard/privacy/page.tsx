@@ -247,10 +247,10 @@ export default function PrivacyCenterPage() {
             return (
               <div
                 key={def.purpose}
-                className={`p-5 rounded-3xl border transition-all space-y-3 ${
+                className={`p-5 rounded-2xl border space-y-3 ${
                   isGranted
-                    ? 'bg-white/[0.04] border-white/14 shadow-glass'
-                    : 'bg-black/20 border-white/6 opacity-75'
+                    ? 'bg-white/[0.04] border-white/15'
+                    : 'bg-black/20 border-white/10 opacity-75'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -311,10 +311,10 @@ export default function PrivacyCenterPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div
             onClick={() => setProcessingMode('LOCAL')}
-            className={`p-5 rounded-3xl border transition-all cursor-pointer space-y-3 ${
+            className={`p-5 rounded-2xl border cursor-pointer space-y-2.5 ${
               processingMode === 'LOCAL'
-                ? 'bg-brand-blue/10 border-brand-blue/40 shadow-glow-blue'
-                : 'glass-surface border-white/8 opacity-60'
+                ? 'bg-white/10 border-white/30'
+                : 'glass-surface border-white/10 opacity-60'
             }`}
           >
             <div className="flex items-center justify-between">
@@ -331,10 +331,10 @@ export default function PrivacyCenterPage() {
 
           <div
             onClick={() => setProcessingMode('CLOUD')}
-            className={`p-5 rounded-3xl border transition-all cursor-pointer space-y-3 ${
+            className={`p-5 rounded-2xl border cursor-pointer space-y-2.5 ${
               processingMode === 'CLOUD'
-                ? 'bg-brand-violet/10 border-brand-violet/40 shadow-glow-violet'
-                : 'glass-surface border-white/8 opacity-60'
+                ? 'bg-white/10 border-white/30'
+                : 'glass-surface border-white/10 opacity-60'
             }`}
           >
             <div className="flex items-center justify-between">

@@ -43,11 +43,11 @@ export const ConfidenceRing: React.FC<ConfidenceRingProps> = ({
   }
 
   const glowClass: Record<RingStatus, string> = {
-    safe: 'drop-shadow-[0_0_8px_rgba(74,222,128,0.4)]',
-    warning: 'drop-shadow-[0_0_8px_rgba(251,191,36,0.4)]',
-    danger: 'drop-shadow-[0_0_8px_rgba(251,113,133,0.4)]',
-    brand: 'drop-shadow-[0_0_8px_rgba(255,255,255,0.4)]',
-    undetermined: 'drop-shadow-[0_0_6px_rgba(148,163,184,0.3)]',
+    safe: '',
+    warning: '',
+    danger: '',
+    brand: '',
+    undetermined: '',
   }
 
   return (
@@ -56,7 +56,6 @@ export const ConfidenceRing: React.FC<ConfidenceRingProps> = ({
       style={{ width: size, height: size }}
     >
       <svg width={size} height={size} className="-rotate-90">
-        {/* Background Track */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -65,7 +64,6 @@ export const ConfidenceRing: React.FC<ConfidenceRingProps> = ({
           strokeWidth={strokeWidth}
           fill="none"
         />
-        {/* Dynamic Progress */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -76,7 +74,7 @@ export const ConfidenceRing: React.FC<ConfidenceRingProps> = ({
           strokeDashoffset={offset}
           strokeLinecap="round"
           fill="none"
-          className={clsx('transition-all duration-500 ease-out', glowClass[resolvedStatus])}
+          className={glowClass[resolvedStatus]}
         />
       </svg>
       {/* Central Content */}

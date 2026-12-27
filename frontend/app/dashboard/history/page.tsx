@@ -2,7 +2,6 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   Clock,
   Search,
@@ -130,7 +129,7 @@ export default function HistoryPage() {
               }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition-all ${
                 mediaFilter === tab
-                  ? 'bg-brand-blue text-white shadow-glow-blue border border-brand-blue/50'
+                  ? 'bg-white/15 text-white border border-white/25'
                   : 'glass-surface text-white/60 hover:text-white border border-white/8'
               }`}
             >
@@ -160,8 +159,7 @@ export default function HistoryPage() {
       {/* ── AUDIT TABLE (Section 23 requirement) ── */}
       <GlassCard variant="elevated" className="overflow-hidden p-0">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-24">
-            <div className="w-8 h-8 rounded-full border-2 border-brand-blue border-t-transparent animate-spin mb-3" />
+          <div className="flex flex-col items-center justify-center py-20">
             <p className="text-xs font-mono uppercase text-white/50">Fetching Audit Log...</p>
           </div>
         ) : filteredItems.length === 0 ? (
@@ -283,15 +281,9 @@ export default function HistoryPage() {
       </GlassCard>
 
       {/* ── INDIVIDUAL ANALYSIS HISTORY DETAIL DRAWER (Section 24 requirement) ── */}
-      <AnimatePresence>
-        {selectedItem && (
-          <div className="fixed inset-0 z-50 flex items-center justify-end p-4 bg-canvas/70 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, x: 50 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 50 }}
-              className="w-full max-w-lg h-full max-h-[90vh] rounded-4xl glass-floating border border-white/16 p-6 md:p-8 space-y-6 shadow-glass-floating overflow-y-auto"
-            >
+      {selectedItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end p-4 bg-black/75">
+          <div className="w-full max-w-lg h-full max-h-[90vh] rounded-2xl glass-floating border border-white/15 p-6 md:p-8 space-y-6 overflow-y-auto">
               <div className="flex items-center justify-between pb-3 border-b border-white/8">
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-brand-blue">
@@ -406,10 +398,9 @@ export default function HistoryPage() {
                   Purge from History
                 </GlassButton>
               </div>
-            </motion.div>
+            </div>
           </div>
         )}
-      </AnimatePresence>
     </div>
   )
 }

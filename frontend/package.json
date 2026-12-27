@@ -13,7 +13,6 @@
     "axios": "^1.7.2",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
-    "framer-motion": "^11.2.12",
     "js-cookie": "^3.0.5",
     "lucide-react": "^0.395.0",
     "next": "14.2.5",
@@ -24,7 +23,6 @@
     "react-hot-toast": "^2.4.1",
     "recharts": "^2.12.7",
     "tailwind-merge": "^3.7.1",
-    "three": "^0.187.0",
     "zustand": "^4.5.2"
   },
   "devDependencies": {
@@ -32,7 +30,6 @@
     "@types/node": "^20.14.9",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "@types/three": "^0.187.0",
     "autoprefixer": "^10.4.19",
     "eslint": "^8.57.0",
     "eslint-config-next": "14.2.5",

@@ -2,7 +2,6 @@
 import React, { useState } from 'react'
 import Link from 'next/link'
 import { useForm } from 'react-hook-form'
-import { motion } from 'framer-motion'
 import { Mail, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -38,16 +37,8 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas relative">
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-blue/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-brand-violet/10 rounded-full blur-[100px] pointer-events-none" />
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-md"
-      >
+    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas">
+      <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
           <BrandLogo size="lg" />
         </div>
@@ -100,7 +91,7 @@ export default function ForgotPasswordPage() {
                 variant="primary"
                 size="lg"
                 isLoading={loading}
-                className="w-full shadow-glow-blue mt-2"
+                className="w-full mt-2"
                 icon={<ArrowRight className="w-4 h-4" />}
               >
                 Send Recovery Link
@@ -115,7 +106,7 @@ export default function ForgotPasswordPage() {
             </Link>
           </div>
         </GlassCard>
-      </motion.div>
+      </div>
     </div>
   )
 }

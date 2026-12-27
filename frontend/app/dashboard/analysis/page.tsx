@@ -2,7 +2,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useDropzone } from 'react-dropzone'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   UploadCloud,
   Image as ImageIcon,
@@ -194,41 +193,31 @@ export default function AnalyzeMediaPage() {
         />
       </div>
 
-      {/* ── DROPZONE / SCANNER CONTAINER ── */}
-      <GlassCard variant="elevated" className="p-8 md:p-12 relative overflow-hidden">
+      {/* Scanner Container */}
+      <GlassCard variant="elevated" className="p-6 md:p-10">
         {isUploading ? (
-          /* Truthful Forensic & Neural Ingestion Progress */
-          <div className="py-12 flex flex-col items-center justify-center text-center space-y-6">
-            <div className="relative w-28 h-28 flex items-center justify-center">
-              {/* Outer pulsing ring */}
-              <div className="absolute inset-0 rounded-full border border-brand-blue/30 animate-ping opacity-60" />
-              <div className="absolute inset-2 rounded-full border border-brand-violet/40 animate-spin" />
-              {/* Center icon */}
-              <div className="w-16 h-16 rounded-3xl glass-card flex items-center justify-center border border-white/20 shadow-glow-blue">
-                <Sparkles className="w-7 h-7 text-brand-blue animate-pulse" />
-              </div>
+          <div className="py-10 flex flex-col items-center justify-center text-center space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center border border-white/15">
+              <Sparkles className="w-6 h-6 text-white" />
             </div>
 
-            <div className="space-y-2 max-w-md">
-              <span className="text-xs font-mono uppercase tracking-widest text-brand-blue">
-                {processingState === 'uploading' ? 'Ingesting Media Buffer' : 'Running Forensic & Neural Classifiers'}
+            <div className="space-y-1.5 max-w-md">
+              <span className="text-xs font-mono uppercase tracking-wider text-white/70">
+                {processingState === 'uploading' ? 'Uploading Media' : 'Analyzing Media'}
               </span>
-              <h3 className="text-lg font-bold text-white transition-all duration-300">
+              <h3 className="text-base font-semibold text-white">
                 {statusMessage}
               </h3>
-              <p className="text-xs text-white/40 font-mono">
+              <p className="text-xs text-white/50 font-mono">
                 {processingState === 'uploading'
                   ? `Upload progress: ${uploadPercent}%`
-                  : 'Backend pipeline executing · Memory buffer only'}
+                  : 'Running verification pipeline in memory'}
               </p>
             </div>
 
-            {/* Real Progress Bar & Indeterminate Inference Indicator */}
             <div className="w-full max-w-sm h-1.5 bg-white/10 rounded-full overflow-hidden">
               <div
-                className={`h-full bg-gradient-to-r from-brand-blue to-brand-violet rounded-full transition-all duration-300 ease-out ${
-                  processingState === 'inferring' ? 'animate-pulse w-full' : ''
-                }`}
+                className="h-full bg-white rounded-full"
                 style={{ width: processingState === 'uploading' ? `${Math.max(uploadPercent, 5)}%` : '100%' }}
               />
             </div>
@@ -236,34 +225,33 @@ export default function AnalyzeMediaPage() {
             <button
               type="button"
               onClick={cancelAnalysis}
-              className="text-xs text-white/40 hover:text-white underline underline-offset-4 transition-colors"
+              className="text-xs text-white/50 hover:text-white underline underline-offset-4"
             >
-              Cancel Ingestion
+              Cancel
             </button>
           </div>
         ) : (
-          /* Drag and Drop Zone */
           <div className="space-y-6">
             <div
               {...getRootProps()}
-              className={`border-2 border-dashed rounded-3xl p-10 md:p-14 text-center cursor-pointer transition-all duration-300 flex flex-col items-center justify-center gap-4 ${
+              className={`border-2 border-dashed rounded-2xl p-8 md:p-12 text-center cursor-pointer flex flex-col items-center justify-center gap-3 ${
                 isDragActive
-                  ? 'border-brand-blue bg-brand-blue/10 scale-[0.99]'
-                  : 'border-white/14 hover:border-white/30 bg-white/[0.02]'
+                  ? 'border-white bg-white/5'
+                  : 'border-white/15 hover:border-white/30 bg-white/[0.02]'
               }`}
             >
               <input {...getInputProps()} />
 
-              <div className="w-16 h-16 rounded-3xl glass-surface border border-white/15 flex items-center justify-center text-brand-blue shadow-glass">
-                <UploadCloud className="w-8 h-8" />
+              <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/15 flex items-center justify-center text-white">
+                <UploadCloud className="w-6 h-6" />
               </div>
 
               <div className="space-y-1">
-                <p className="text-base font-semibold text-white">
+                <p className="text-sm font-semibold text-white">
                   Drop your {config.label.toLowerCase()} here, or{' '}
-                  <span className="text-brand-blue underline underline-offset-4">browse files</span>
+                  <span className="underline underline-offset-4">browse files</span>
                 </p>
-                <p className="text-xs text-white/50">{config.description}</p>
+                <p className="text-xs text-white/55">{config.description}</p>
               </div>
 
               {selectedFile && (
@@ -289,7 +277,7 @@ export default function AnalyzeMediaPage() {
                 size="lg"
                 onClick={runAnalysis}
                 disabled={!selectedFile}
-                className="w-full sm:w-auto shadow-glow-blue"
+                className="w-full sm:w-auto"
                 icon={<Sparkles className="w-4 h-4" />}
               >
                 Start In-Depth Analysis

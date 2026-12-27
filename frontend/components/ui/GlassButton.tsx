@@ -38,7 +38,7 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
       className={clsx(
         variantStyles,
         sizeStyles,
-        'transition-all duration-200 inline-flex items-center justify-center gap-2 select-none',
+        'inline-flex items-center justify-center gap-2 select-none',
         isLoading && 'opacity-70 pointer-events-none',
         className
       )}
@@ -46,7 +46,7 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <Loader2 className="w-4 h-4 animate-spin text-current" />
+        <Loader2 className="w-4 h-4 text-current" />
       ) : (
         icon && <span className="flex-shrink-0">{icon}</span>
       )}

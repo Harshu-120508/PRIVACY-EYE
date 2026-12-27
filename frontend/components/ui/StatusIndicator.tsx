@@ -15,24 +15,16 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = ({
   className,
 }) => {
   const dotColor = {
-    safe: 'bg-status-safe shadow-[0_0_10px_#4ADE80]',
-    active: 'bg-white shadow-[0_0_10px_#FFFFFF]',
-    warning: 'bg-status-warning shadow-[0_0_10px_#FBBF24]',
-    danger: 'bg-status-danger shadow-[0_0_10px_#FB7185]',
-    undetermined: 'bg-status-undetermined shadow-[0_0_8px_#94A3B8]',
+    safe: 'bg-status-safe',
+    active: 'bg-white',
+    warning: 'bg-status-warning',
+    danger: 'bg-status-danger',
+    undetermined: 'bg-status-undetermined',
   }[status]
 
   return (
     <div className={clsx('inline-flex items-center gap-2', className)}>
-      <span className="relative flex h-2.5 w-2.5">
-        <span
-          className={clsx(
-            'animate-ping absolute inline-flex h-full w-full rounded-full opacity-60',
-            dotColor
-          )}
-        />
-        <span className={clsx('relative inline-flex rounded-full h-2.5 w-2.5', dotColor)} />
-      </span>
+      <span className={clsx('inline-block rounded-full h-2.5 w-2.5', dotColor)} />
       {label && (
         <div className="flex flex-col">
           <span className="text-xs font-semibold tracking-wide text-white uppercase">{label}</span>

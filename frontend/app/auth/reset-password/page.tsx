@@ -3,7 +3,6 @@ import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
-import { motion } from 'framer-motion'
 import { Lock, KeyRound, ArrowRight, CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -71,16 +70,8 @@ function ResetPasswordContent() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas relative">
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-blue/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-brand-violet/10 rounded-full blur-[100px] pointer-events-none" />
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-md"
-      >
+    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas">
+      <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
           <BrandLogo size="lg" />
         </div>
@@ -108,7 +99,7 @@ function ResetPasswordContent() {
                 </p>
               </div>
               <Link href="/auth/login" className="block pt-2">
-                <GlassButton variant="primary" size="md" className="w-full shadow-glow-blue">
+                <GlassButton variant="primary" size="md" className="w-full">
                   Sign In to Privacy Eye
                 </GlassButton>
               </Link>
@@ -202,7 +193,7 @@ function ResetPasswordContent() {
                 variant="primary"
                 size="lg"
                 isLoading={loading}
-                className="w-full shadow-glow-blue mt-2"
+                className="w-full mt-2"
                 icon={<ArrowRight className="w-4 h-4" />}
               >
                 Update Password
@@ -217,7 +208,7 @@ function ResetPasswordContent() {
             </Link>
           </div>
         </GlassCard>
-      </motion.div>
+      </div>
     </div>
   )
 }

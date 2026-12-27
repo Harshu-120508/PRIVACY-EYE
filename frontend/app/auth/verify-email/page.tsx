@@ -2,7 +2,6 @@
 import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { motion } from 'framer-motion'
 import { MailCheck, KeyRound, ArrowRight, CheckCircle2, ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -69,16 +68,8 @@ function VerifyEmailContent() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas relative">
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-blue/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-brand-cyan/10 rounded-full blur-[100px] pointer-events-none" />
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="w-full max-w-md"
-      >
+    <div className="min-h-screen flex items-center justify-center p-4 bg-canvas">
+      <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
           <BrandLogo size="lg" />
         </div>
@@ -106,7 +97,7 @@ function VerifyEmailContent() {
                 </p>
               </div>
               <Link href="/dashboard" className="block pt-2">
-                <GlassButton variant="primary" size="md" className="w-full shadow-glow-blue">
+                <GlassButton variant="primary" size="md" className="w-full">
                   Enter Dashboard
                 </GlassButton>
               </Link>
@@ -145,7 +136,7 @@ function VerifyEmailContent() {
                 size="lg"
                 onClick={() => handleVerify(tokenInput)}
                 isLoading={loading}
-                className="w-full shadow-glow-blue"
+                className="w-full"
                 icon={<ArrowRight className="w-4 h-4" />}
               >
                 Verify Identity
@@ -158,7 +149,7 @@ function VerifyEmailContent() {
                   disabled={resending}
                   className="flex items-center gap-1.5 text-xs text-brand-blue hover:text-brand-cyan transition-colors"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  <RefreshCw className="w-3.5 h-3.5" />
                   <span>{resending ? 'Generating...' : 'Request New Token'}</span>
                 </button>
                 <Link href="/dashboard" className="text-xs text-white/50 hover:text-white">
@@ -175,7 +166,7 @@ function VerifyEmailContent() {
             </Link>
           </div>
         </GlassCard>
-      </motion.div>
+      </div>
     </div>
   )
 }

@@ -29,9 +29,6 @@ import { GlassCard } from '@/components/ui/GlassCard'
 import { GlassButton } from '@/components/ui/GlassButton'
 import { GlassBadge } from '@/components/ui/GlassBadge'
 import { StatusIndicator } from '@/components/ui/StatusIndicator'
-import GridScan from '@/components/reactbits/GridScan'
-import DecryptedText from '@/components/reactbits/DecryptedText'
-import { AgentWaveCanvas } from '@/components/motion/AgentWaveCanvas'
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -79,11 +76,11 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <div className="w-12 h-12 rounded-2xl glass-card flex items-center justify-center border border-white/20 shadow-[0_0_20px_rgba(255,255,255,0.15)] animate-pulse">
-          <Eye className="w-6 h-6 text-white" />
+        <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center border border-white/15">
+          <Eye className="w-5 h-5 text-white" />
         </div>
-        <p className="mt-4 text-xs font-mono uppercase tracking-widest text-white/50">
-          Connecting to Privacy Eye Core...
+        <p className="mt-3 text-xs font-mono uppercase tracking-wider text-white/50">
+          Loading dashboard...
         </p>
       </div>
     )
@@ -104,13 +101,10 @@ export default function DashboardPage() {
             <span className="text-white/20">·</span>
             <span className="text-xs text-white/40">Secure Session</span>
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-white">
-            {greeting},{' '}
-            <span className="font-editorial-italic text-[#b4b4bc] text-[1.08em]">
-              {firstName}.
-            </span>
+          <h1 className="text-3xl font-bold tracking-tight text-white">
+            {greeting}, {firstName}.
           </h1>
-          <p className="text-sm text-[#9a9a9a] mt-1">Your digital protection is active.</p>
+          <p className="text-sm text-white/60 mt-1">Authenticity protection is active.</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -120,77 +114,47 @@ export default function DashboardPage() {
             onClick={handleRefresh}
             isLoading={refreshing}
             icon={<RefreshCw className="w-3.5 h-3.5" />}
-            className="pill-liquid-metal"
           >
-            Refresh Telemetry
+            Refresh
           </GlassButton>
           <Link href="/dashboard/live-scan">
             <GlassButton
               variant="primary"
               size="sm"
               icon={<Camera className="w-4 h-4" />}
-              className="btn-liquid-metal"
             >
-              Start Live Scan
+              Live Scan
             </GlassButton>
           </Link>
         </div>
       </div>
 
-      {/* ── MAIN CENTRAL CARD: PROTECTION ACTIVE (Section 12 & 61) ── */}
-      <GlassCard
-        variant="floating"
-        className="relative overflow-hidden p-8 md:p-10 border border-white/14"
-      >
-        {/* Agent Wave Sinusoidal Waveform + React Bits Forensic GridScan */}
-        <AgentWaveCanvas className="absolute inset-0" opacity={0.35} speed={0.011} amplitude={26} />
-        <div className="absolute inset-0 pointer-events-none opacity-25">
-          <GridScan
-            linesColor="#27272a"
-            scanColor="#4ade80"
-            cells={10}
-            autoScan={true}
-            scanDuration={3.2}
-            scanDelay={2.2}
-            glow={0.45}
-            interactive={false}
-          />
-        </div>
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-          <div className="space-y-4 max-w-xl">
+      {/* Main Status Card */}
+      <GlassCard variant="elevated" className="p-6 md:p-8">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-3">
               <StatusIndicator status="safe" />
-              <GlassBadge status="safe" label="AUTHENTICITY ENGINE OPERATIONAL" pulse />
+              <GlassBadge status="safe" label="ENGINE READY" />
             </div>
 
             <div>
-              <h2 className="text-3xl md:text-4xl font-black tracking-tight text-white">
-                <DecryptedText
-                  text="PROTECTION ACTIVE"
-                  animateOn="view"
-                  sequential
-                  speed={40}
-                />
+              <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
+                Protection Active
               </h2>
-              <p className="text-sm font-medium text-white/80 mt-0.5">
-                Privacy-first analysis
+              <p className="text-xs text-white/60 mt-1">
+                Local facial liveness, replay detection, and media forensics are enabled in memory.
               </p>
             </div>
 
-            <p className="text-sm text-white/70 leading-relaxed">
-              Real-time deepfake mitigation enabled. Local YuNet landmark tracking, Celeb-DF v2
-              ocular residual check, and Silent-Face Fourier presentation attack defenses are live.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-white/60 pt-2">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/8">
-                <Cpu className="w-3.5 h-3.5 text-brand-cyan" />
-                <span>Processing: ON DEVICE / LOCAL</span>
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-white/65 pt-1">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
+                <Cpu className="w-3.5 h-3.5 text-white/80" />
+                <span>On-Device Processing</span>
               </div>
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/8">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10">
                 <Lock className="w-3.5 h-3.5 text-status-safe" />
-                <span>Zero Media Retention</span>
+                <span>Zero Retention</span>
               </div>
             </div>
           </div>
@@ -292,44 +256,25 @@ export default function DashboardPage() {
 
       {/* ── LIVE CAMERA CARD & SYSTEM OVERVIEW (Section 14 & 28) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Live Camera Card (Section 14) */}
-        <GlassCard variant="elevated" className="lg:col-span-2 space-y-6">
+        <GlassCard variant="elevated" className="lg:col-span-2 space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <Camera className="w-5 h-5 text-brand-blue" />
-              <h3 className="text-lg font-bold text-white">LIVE CAMERA</h3>
+              <Camera className="w-5 h-5 text-white" />
+              <h3 className="text-base font-bold text-white">Live Camera Scan</h3>
             </div>
-            <GlassBadge status="safe" label="EDGE INFERENCE READY" pulse />
+            <GlassBadge status="safe" label="EDGE READY" />
           </div>
 
-          {/* Interactive Preview Viewfinder */}
-          <div className="relative aspect-[16/9] rounded-3xl bg-surface/90 border border-white/8 flex flex-col items-center justify-center overflow-hidden group">
-            {/* Viewfinder corner guides */}
-            <div className="absolute top-4 left-4 w-5 h-5 border-t-2 border-l-2 border-brand-blue/60" />
-            <div className="absolute top-4 right-4 w-5 h-5 border-t-2 border-r-2 border-brand-blue/60" />
-            <div className="absolute bottom-4 left-4 w-5 h-5 border-b-2 border-l-2 border-brand-blue/60" />
-            <div className="absolute bottom-4 right-4 w-5 h-5 border-b-2 border-r-2 border-brand-blue/60" />
-
-            {/* Central scanning glyph */}
-            <div className="w-28 h-36 rounded-[48%] border border-white/20 flex flex-col items-center justify-center gap-2 relative">
-              <div className="w-2.5 h-2.5 rounded-full bg-brand-blue shadow-glow-blue animate-pulse" />
-              <span className="text-[10px] font-mono text-white/40 uppercase">YuNet Box</span>
-            </div>
-
-            {/* Status overlay */}
-            <div className="absolute bottom-4 px-4 py-1.5 rounded-full glass-surface border border-white/12 flex items-center gap-2 text-xs">
-              <span className="w-2 h-2 rounded-full bg-brand-blue animate-ping" />
-              <span className="font-mono text-white/90">● READY FOR LIVE INFERENCE</span>
-            </div>
-
-            {/* Launch hover cover */}
-            <div className="absolute inset-0 bg-canvas/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-              <Link href="/dashboard/live-scan">
-                <GlassButton variant="primary" icon={<Camera className="w-4 h-4" />}>
-                  Open Fullscreen Live HUD
-                </GlassButton>
-              </Link>
-            </div>
+          <div className="rounded-xl bg-[#09090b] border border-white/10 p-8 flex flex-col items-center justify-center text-center gap-4">
+            <Eye className="w-8 h-8 text-white/70" />
+            <p className="text-xs text-white/65 max-w-sm">
+              Run real-time facial liveness, blinking, 3D parallax, and mobile screen replay detection.
+            </p>
+            <Link href="/dashboard/live-scan">
+              <GlassButton variant="primary" size="sm" icon={<Camera className="w-4 h-4" />}>
+                Open Live Camera
+              </GlassButton>
+            </Link>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">

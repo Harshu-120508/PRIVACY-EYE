@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { motion } from 'framer-motion'
 import {
   ArrowLeft,
   AlertTriangle,
@@ -94,11 +93,9 @@ export default function AnalysisDetailClient({ id: propId }: { id?: string }) {
   if (loading || !analysis) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <div className="w-12 h-12 rounded-2xl glass-card flex items-center justify-center border border-brand-blue/30 shadow-glow-blue animate-pulse">
-          <Activity className="w-6 h-6 text-brand-blue" />
-        </div>
-        <p className="mt-4 text-xs font-mono uppercase tracking-widest text-white/50">
-          Deciphering Forensic Record...
+        <Activity className="w-6 h-6 text-white/70 mb-3" />
+        <p className="text-xs font-mono uppercase tracking-wider text-white/50">
+          Loading analysis record...
         </p>
       </div>
     )

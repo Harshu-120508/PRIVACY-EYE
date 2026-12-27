@@ -24,7 +24,7 @@ export const GlassTabs: React.FC<GlassTabsProps> = ({
   return (
     <div
       className={clsx(
-        'inline-flex items-center p-1.5 rounded-2xl glass-surface border border-white/10 backdrop-blur-xl',
+        'inline-flex items-center p-1 rounded-xl bg-surface border border-white/10',
         className
       )}
     >
@@ -35,10 +35,10 @@ export const GlassTabs: React.FC<GlassTabsProps> = ({
             key={tab.id}
             onClick={() => onChange(tab.id)}
             className={clsx(
-              'relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all duration-200 select-none',
+              'relative flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold tracking-wide select-none',
               isActive
-                ? 'text-white bg-white/10 shadow-sm border border-white/15'
-                : 'text-white/50 hover:text-white/80 hover:bg-white/5 border border-transparent'
+                ? 'text-white bg-white/10 border border-white/15'
+                : 'text-white/55 hover:text-white/85 hover:bg-white/5 border border-transparent'
             )}
           >
             {tab.icon && <span className="w-3.5 h-3.5 flex-shrink-0">{tab.icon}</span>}

@@ -1,6 +1,5 @@
 'use client'
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   Camera,
   CameraOff,
@@ -702,10 +701,24 @@ export default function LiveCameraScanPage() {
     }
   }, [analysisResult, showGridOverlay])
 
+  // Capture compact optimized thumbnail preview (160x120) for Consent UI display
+  const grabOptimizedPreviewB64 = (): string | null => {
+    if (!videoRef.current) return null
+    const video = videoRef.current
+    const thumb = document.createElement('canvas')
+    thumb.width = 160
+    thumb.height = 120
+    const ctx = thumb.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(video, 0, 0, thumb.width, thumb.height)
+    return thumb.toDataURL('image/jpeg', 0.72)
+  }
+
   // Consent Modal Handling
+  const [snapshotPreviewB64, setSnapshotPreviewB64] = useState<string | null>(null)
   const openConsentModal = () => {
-    const snap = grabCurrentFrameB64()
-    setCurrentSnapshotB64(snap)
+    setCurrentSnapshotB64(grabCurrentFrameB64())
+    setSnapshotPreviewB64(grabOptimizedPreviewB64())
     setShowConsentModal(true)
   }
 
@@ -826,7 +839,7 @@ export default function LiveCameraScanPage() {
               size="md"
               onClick={startCamera}
               icon={<Camera className="w-4 h-4" />}
-              className="shadow-glow-blue"
+              className=""
             >
               Start Camera
             </GlassButton>
@@ -849,19 +862,19 @@ export default function LiveCameraScanPage() {
         <div className="lg:col-span-7 space-y-6">
           {/* ── INTERPRETATION WINDOW PROGRESS BANNER (5-7s) ── */}
           {!isExternalDevice && isInterpreting && (
-            <div className="p-4 rounded-3xl bg-brand-cyan/12 border border-brand-cyan/40 backdrop-blur-xl flex items-center justify-between gap-4 text-brand-cyan">
+            <div className="p-4 rounded-2xl bg-[#111820] border border-brand-cyan/40 flex items-center justify-between gap-4 text-brand-cyan">
               <div className="flex items-center gap-3">
-                <Activity className="w-5 h-5 animate-pulse flex-shrink-0" />
+                <Activity className="w-5 h-5 flex-shrink-0" />
                 <div>
                   <h4 className="text-sm font-bold text-white tracking-wide">
                     Interpreting Real Human vs Photographic Face ({interpElapsed.toFixed(1)}s / {interpWindow.toFixed(0)}s)
                   </h4>
                   <p className="text-xs text-white/70">
-                    Evaluating natural eye blinking, 3D facial parallax, and motion before finalizing verdict.
+                    Checking eye blinking, 3D parallax, and natural motion before finalizing verdict.
                   </p>
                 </div>
               </div>
-              <span className="px-3 py-1 rounded-xl bg-brand-cyan/20 border border-brand-cyan/40 font-mono text-xs font-bold flex-shrink-0">
+              <span className="px-3 py-1 rounded-lg bg-brand-cyan/15 border border-brand-cyan/35 font-mono text-xs font-bold flex-shrink-0">
                 {interpPct}%
               </span>
             </div>
@@ -869,14 +882,10 @@ export default function LiveCameraScanPage() {
 
           {/* ── EXTERNAL PHONE / PRESENTATION ATTACK ALERT BANNER ── */}
           {isExternalDevice && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-5 rounded-3xl bg-status-danger/15 border-2 border-status-danger/50 backdrop-blur-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-status-danger shadow-[0_0_35px_rgba(239,68,68,0.35)]"
-            >
+            <div className="p-5 rounded-2xl bg-status-danger/10 border border-status-danger/45 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-status-danger">
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-status-danger/25 border border-status-danger/40 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Smartphone className="w-6 h-6 text-status-danger animate-pulse" />
+                <div className="w-10 h-10 rounded-xl bg-status-danger/20 border border-status-danger/35 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Smartphone className="w-5 h-5 text-status-danger" />
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -924,23 +933,19 @@ export default function LiveCameraScanPage() {
                 <span className="text-[10px] font-mono uppercase tracking-wider text-white/60">
                   Confidence Ratio
                 </span>
-                <span className="text-lg font-black font-mono text-status-danger">
+                <span className="text-lg font-bold font-mono text-status-danger">
                   HIDDEN
                 </span>
               </div>
-            </motion.div>
+            </div>
           )}
 
           {/* ── STATIC / NON-BLINKING PHOTOGRAPHIC OR NON-HUMAN ALERT BANNER ── */}
           {!isExternalDevice && isPotentialPhotoOrNonHuman && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-5 rounded-3xl bg-status-warning/15 border-2 border-status-warning/50 backdrop-blur-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-status-warning"
-            >
+            <div className="p-5 rounded-2xl bg-status-warning/10 border border-status-warning/45 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-status-warning">
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-status-warning/25 border border-status-warning/40 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <AlertTriangle className="w-6 h-6 text-status-warning animate-pulse" />
+                <div className="w-10 h-10 rounded-xl bg-status-warning/20 border border-status-warning/35 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <AlertTriangle className="w-5 h-5 text-status-warning" />
                 </div>
                 <div className="space-y-1">
                   <span className="px-2 py-0.5 rounded-md bg-status-warning/20 text-[10px] font-mono font-black text-status-warning uppercase tracking-wider">
@@ -960,16 +965,16 @@ export default function LiveCameraScanPage() {
                 <span className="text-[10px] font-mono uppercase tracking-wider text-white/60">
                   Confidence Ratio
                 </span>
-                <span className="text-lg font-black font-mono text-status-warning">
+                <span className="text-lg font-bold font-mono text-status-warning">
                   SUPPRESSED
                 </span>
               </div>
-            </motion.div>
+            </div>
           )}
 
           {/* ── MULTIPLE FACES DETECTED BANNER ── */}
           {Boolean(analysisResult?.total_faces_detected && analysisResult.total_faces_detected > 1) && (
-            <div className="p-3.5 rounded-2xl bg-brand-cyan/15 border border-brand-cyan/30 flex items-center justify-between gap-3 text-xs text-brand-cyan backdrop-blur-xl">
+            <div className="p-3.5 rounded-2xl bg-brand-cyan/15 border border-brand-cyan/30 flex items-center justify-between gap-3 text-xs text-brand-cyan">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 <span>
@@ -1002,14 +1007,14 @@ export default function LiveCameraScanPage() {
 
             {/* Offline Viewfinder Cover */}
             {!isCameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-4 z-20 bg-canvas/85 backdrop-blur-md">
-                <div className="w-16 h-16 rounded-3xl glass-card border border-brand-blue/30 flex items-center justify-center text-brand-blue shadow-glow-blue">
-                  <Camera className="w-8 h-8" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-4 z-20 bg-[#09090b]/95">
+                <div className="w-14 h-14 rounded-2xl glass-card border border-white/20 flex items-center justify-center text-white">
+                  <Camera className="w-7 h-7" />
                 </div>
                 <div className="max-w-md">
                   <h3 className="text-xl font-bold text-white tracking-tight">Camera Feed Offline</h3>
-                  <p className="text-xs text-white/50 mt-1 leading-relaxed">
-                    Enable webcam access to run real-time YuNet biometric analysis, physiological micro-motion tracking, and presentation attack mitigation.
+                  <p className="text-xs text-white/55 mt-1 leading-relaxed">
+                    Allow camera access to run local liveness and screen detection.
                   </p>
                 </div>
                 <GlassButton variant="primary" size="md" onClick={startCamera} icon={<Camera className="w-4 h-4" />}>
@@ -1020,7 +1025,7 @@ export default function LiveCameraScanPage() {
 
             {/* Error Message */}
             {cameraError && (
-              <div className="absolute top-4 left-4 right-4 z-30 p-3.5 rounded-2xl bg-status-danger/20 border border-status-danger/40 flex items-center gap-2.5 text-xs text-status-danger backdrop-blur-xl">
+              <div className="absolute top-4 left-4 right-4 z-30 p-3.5 rounded-xl bg-status-danger/20 border border-status-danger/40 flex items-center gap-2.5 text-xs text-status-danger">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 <span>{cameraError}</span>
               </div>
@@ -1030,7 +1035,7 @@ export default function LiveCameraScanPage() {
             {isCameraActive && (
               <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2 max-w-[92%]">
                 <div className="px-3 py-1 rounded-full glass-surface border border-white/12 flex items-center gap-2 text-[11px] font-mono">
-                  <span className="w-2 h-2 rounded-full bg-status-safe animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-status-safe" />
                   <span className="text-white font-semibold">LIVE HUD</span>
                 </div>
                 <div className="px-3 py-1 rounded-full glass-surface border border-white/12 text-[11px] font-mono text-white/60">
@@ -1079,7 +1084,7 @@ export default function LiveCameraScanPage() {
                 {/* Active Motion & Rotation Badge */}
                 {analysisResult?.criteria_evaluation?.movements?.matched && (
                   <div className="px-3 py-1 rounded-full glass-surface border border-status-safe/40 flex items-center gap-1.5 text-[11px] font-mono text-status-safe">
-                    <Activity className="w-3.5 h-3.5 text-status-safe animate-pulse" />
+                    <Activity className="w-3.5 h-3.5 text-status-safe" />
                     <span>Motion Active</span>
                   </div>
                 )}
@@ -1124,16 +1129,16 @@ export default function LiveCameraScanPage() {
 
             {/* 30-Second No-Blink Reminder Modal/Banner (Requirement: Show popup without decreasing confidence) */}
             {shouldShowBlinkReminder && (
-              <div className="absolute top-16 inset-x-4 sm:inset-x-8 z-30 flex justify-center animate-in fade-in slide-in-from-top-2 duration-300 pointer-events-auto">
-                <div className="w-full max-w-md p-4 rounded-2xl glass-card border border-brand-cyan/40 bg-canvas/92 backdrop-blur-2xl shadow-[0_0_25px_rgba(6,182,212,0.25)] flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-brand-cyan/20 border border-brand-cyan/40 flex items-center justify-center text-brand-cyan flex-shrink-0 animate-pulse">
+              <div className="absolute top-16 inset-x-4 sm:inset-x-8 z-30 flex justify-center pointer-events-auto">
+                <div className="w-full max-w-md p-4 rounded-xl bg-[#141418] border border-brand-cyan/40 flex items-start gap-3.5">
+                  <div className="w-9 h-9 rounded-lg bg-brand-cyan/15 border border-brand-cyan/35 flex items-center justify-center text-brand-cyan flex-shrink-0">
                     <Eye className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold text-white tracking-wide flex items-center gap-2">
                         <span>Natural Blink Notice</span>
-                        <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan animate-ping" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan" />
                       </h4>
                       <span className="text-[10px] font-mono text-brand-cyan px-2 py-0.5 rounded-full bg-brand-cyan/10 border border-brand-cyan/30">
                         30s Window
@@ -1157,7 +1162,7 @@ export default function LiveCameraScanPage() {
             {/* Floating Glass Pill at Bottom (Matching Reference Screenshot Design) */}
             {isCameraActive && (
               <div className="absolute bottom-5 inset-x-0 z-20 flex justify-center px-4 pointer-events-none">
-                <div className="relative overflow-hidden flex items-center justify-between w-full max-w-sm h-12 px-5 rounded-2xl glass-floating border border-white/20 shadow-glass-floating backdrop-blur-2xl">
+                <div className="relative overflow-hidden flex items-center justify-between w-full max-w-sm h-12 px-5 rounded-xl glass-floating border border-white/20">
                   {/* Calibrated progress background fill */}
                   <div
                     className={`absolute inset-y-0 left-0 transition-all duration-300 ${
@@ -1182,7 +1187,7 @@ export default function LiveCameraScanPage() {
                   <div className="relative z-10 flex items-center justify-between w-full">
                     <div className="flex items-center gap-2 truncate">
                       <span
-                        className={`w-2 h-2 rounded-full animate-ping ${
+                        className={`w-2 h-2 rounded-full ${
                           isExternalDevice
                             ? 'bg-status-danger'
                             : isPotentialPhotoOrNonHuman
@@ -1392,7 +1397,7 @@ export default function LiveCameraScanPage() {
                   {isExternalDevice ? (
                     <Smartphone className="w-7 h-7 mb-1" />
                   ) : isInterpreting ? (
-                    <Timer className="w-7 h-7 mb-1 animate-pulse" />
+                    <Timer className="w-7 h-7 mb-1" />
                   ) : (
                     <AlertTriangle className="w-7 h-7 mb-1" />
                   )}
@@ -1443,7 +1448,7 @@ export default function LiveCameraScanPage() {
                 <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-white/10">
                   <div
                     className={`h-full rounded-sm transition-all duration-300 ${
-                      conf < 20 && analysisResult?.face_detected ? 'bg-status-danger shadow-glow-safe' : 'bg-status-danger/30'
+                      conf < 20 && analysisResult?.face_detected ? 'bg-status-danger' : 'bg-status-danger/30'
                     }`}
                     style={{ width: '18%' }}
                   />
@@ -1681,7 +1686,7 @@ export default function LiveCameraScanPage() {
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
                   analysisResult?.show_blink_popup || analysisResult?.blink_reminder_active
-                    ? 'bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40 animate-pulse'
+                    ? 'bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40'
                     : analysisResult?.is_blink_timer_paused
                     ? 'bg-white/10 text-white/50 border border-white/10'
                     : 'bg-status-safe/20 text-status-safe border border-status-safe/30'
@@ -1908,130 +1913,115 @@ export default function LiveCameraScanPage() {
         </div>
       </div>
 
-      {/* ── CONSENT MODAL (Section 26 & Real Human Model Training Pool) ── */}
-      <AnimatePresence>
-        {showConsentModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-canvas/80 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg rounded-4xl glass-floating border border-white/16 p-6 md:p-8 space-y-6 shadow-glass-floating"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-white/8">
-                <div className="flex items-center gap-2.5">
-                  <Database className="w-5 h-5 text-brand-blue" />
-                  <h3 className="text-base font-bold text-white">Model Training Data Consent</h3>
-                </div>
-                <button
-                  onClick={() => setShowConsentModal(false)}
-                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/60 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+      {/* ── CONSENT MODAL ── */}
+      {showConsentModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+          <div className="w-full max-w-lg rounded-2xl glass-floating border border-white/15 p-6 md:p-8 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-white/8">
+              <div className="flex items-center gap-2.5">
+                <Database className="w-5 h-5 text-brand-blue" />
+                <h3 className="text-base font-bold text-white">Model Training Data Consent</h3>
               </div>
+              <button
+                onClick={() => setShowConsentModal(false)}
+                className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-white/60 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              {currentSnapshotB64 && (
-                <div className="flex justify-center">
-                  <div className="w-32 h-32 rounded-3xl overflow-hidden border border-white/20 shadow-glass">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={currentSnapshotB64}
-                      alt="Captured Face Snapshot"
-                      className="w-full h-full object-cover transform -scale-x-100"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-3 text-xs text-white/70 leading-relaxed">
-                <p>
-                  Privacy Eye strictly follows ethical AI governance. We never store camera feeds
-                  without explicit consent.
-                </p>
-                <div className="p-3 rounded-2xl bg-white/4 border border-white/8 space-y-1.5 font-mono text-[11px]">
-                  <div className="flex justify-between">
-                    <span className="text-white/40">Category:</span>
-                    <span className="text-white font-bold">{analysisResult?.category_label}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/40">Calibrated Conf:</span>
-                    <span className="text-white font-bold">{conf.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/40">Storage Policy:</span>
-                    <span className="text-brand-blue font-bold">Consensual or Zero Retain</span>
-                  </div>
+            {(snapshotPreviewB64 || currentSnapshotB64) && (
+              <div className="flex justify-center">
+                <div className="w-28 h-28 rounded-2xl overflow-hidden border border-white/15">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={snapshotPreviewB64 || currentSnapshotB64 || ''}
+                    width={112}
+                    height={112}
+                    loading="lazy"
+                    decoding="async"
+                    alt="Captured Face Snapshot"
+                    className="w-full h-full object-cover transform -scale-x-100"
+                  />
                 </div>
               </div>
+            )}
 
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <GlassButton
-                  variant="primary"
-                  size="md"
-                  onClick={() => handleConsentChoice(true)}
-                  isLoading={isSubmittingConsent}
-                  className="flex-1 shadow-glow-blue"
-                  icon={<UserCheck className="w-4 h-4" />}
-                >
-                  Contribute to Model Pool
-                </GlassButton>
-                <GlassButton
-                  variant="secondary"
-                  size="md"
-                  onClick={() => handleConsentChoice(false)}
-                  isLoading={isSubmittingConsent}
-                  className="flex-1"
-                  icon={<UserX className="w-4 h-4" />}
-                >
-                  Enforce Zero Storage
-                </GlassButton>
+            <div className="space-y-3 text-xs text-white/70 leading-relaxed">
+              <p>
+                We never store camera feeds without explicit consent.
+              </p>
+              <div className="p-3 rounded-xl bg-white/4 border border-white/8 space-y-1.5 font-mono text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-white/40">Category:</span>
+                  <span className="text-white font-bold">{analysisResult?.category_label}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/40">Calibrated Conf:</span>
+                  <span className="text-white font-bold">{conf.toFixed(1)}%</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/40">Storage Policy:</span>
+                  <span className="text-brand-blue font-bold">Consensual or Zero Retain</span>
+                </div>
               </div>
-            </motion.div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <GlassButton
+                variant="primary"
+                size="md"
+                onClick={() => handleConsentChoice(true)}
+                isLoading={isSubmittingConsent}
+                className="flex-1"
+                icon={<UserCheck className="w-4 h-4" />}
+              >
+                Contribute to Model Pool
+              </GlassButton>
+              <GlassButton
+                variant="secondary"
+                size="md"
+                onClick={() => handleConsentChoice(false)}
+                isLoading={isSubmittingConsent}
+                className="flex-1"
+                icon={<UserX className="w-4 h-4" />}
+              >
+                Enforce Zero Storage
+              </GlassButton>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
-      {/* ── 25-SECOND "PLEASE BLINK" GLASS CHALLENGE MODAL (Sections 19, 20 & 22) ── */}
-      <AnimatePresence>
-        {analysisResult?.blink_challenge?.active && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-canvas/80 backdrop-blur-2xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -10 }}
-              className="w-full max-w-sm rounded-4xl glass-floating border-2 border-brand-cyan/60 p-8 space-y-6 text-center shadow-[0_0_60px_rgba(6,182,212,0.35)] relative overflow-hidden"
-            >
-              {/* Glowing decorative halo */}
-              <div className="absolute -top-12 -right-12 w-32 h-32 bg-brand-cyan/20 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-12 -left-12 w-32 h-32 bg-brand-blue/20 rounded-full blur-3xl pointer-events-none" />
+      {/* ── BLINK CHALLENGE MODAL ── */}
+      {analysisResult?.blink_challenge?.active && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+          <div className="w-full max-w-sm rounded-2xl glass-floating border border-brand-cyan/50 p-7 space-y-5 text-center">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-brand-cyan/15 border border-brand-cyan/35 flex items-center justify-center text-brand-cyan">
+              <Eye className="w-8 h-8" />
+            </div>
 
-              <div className="w-20 h-20 mx-auto rounded-3xl bg-brand-cyan/15 border border-brand-cyan/35 flex items-center justify-center text-brand-cyan shadow-glow-blue animate-pulse">
-                <Eye className="w-10 h-10" />
+            <div className="space-y-1.5">
+              <span className="text-[10px] uppercase font-mono tracking-wider text-brand-cyan font-bold block">
+                Liveness Verification
+              </span>
+              <h2 className="text-2xl font-bold text-white">
+                PLEASE BLINK
+              </h2>
+              <p className="text-xs text-white/70 leading-relaxed max-w-xs mx-auto">
+                Blink once naturally to continue presence verification.
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center justify-center gap-1.5 pt-1">
+              <div className="w-16 h-16 rounded-full border-2 border-brand-cyan/60 bg-brand-cyan/10 flex items-center justify-center font-mono text-2xl font-bold text-brand-cyan">
+                0{analysisResult.blink_challenge.countdown_remaining_sec ?? 5}
               </div>
-
-              <div className="space-y-2">
-                <span className="text-[10px] uppercase font-mono tracking-widest text-brand-cyan font-bold block">
-                  Liveness Verification Challenge
-                </span>
-                <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-                  PLEASE BLINK
-                </h2>
-                <p className="text-xs text-white/70 leading-relaxed max-w-xs mx-auto">
-                  We couldn't detect a clear blink in the last 25 seconds. Please blink once to continue verification.
-                </p>
-              </div>
-
-              <div className="flex flex-col items-center justify-center gap-1.5 pt-2">
-                <div className="w-20 h-20 rounded-full border-2 border-brand-cyan/70 bg-brand-cyan/10 flex items-center justify-center font-mono text-3xl font-black text-brand-cyan shadow-[0_0_25px_rgba(6,182,212,0.4)]">
-                  0{analysisResult.blink_challenge.countdown_remaining_sec ?? 5}
-                </div>
-                <span className="text-[11px] font-mono text-white/50">seconds remaining</span>
-              </div>
-            </motion.div>
+              <span className="text-[11px] font-mono text-white/50">seconds remaining</span>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   )
 }

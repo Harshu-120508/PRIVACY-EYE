@@ -227,7 +227,7 @@ export default function AdminDashboardPage() {
             size="sm"
             onClick={loadData}
             isLoading={refreshing}
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />}
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
           >
             Refresh Telemetry
           </GlassButton>
@@ -241,7 +241,7 @@ export default function AdminDashboardPage() {
           className={clsx(
             'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all',
             activeTab === 'overview'
-              ? 'bg-brand-blue text-white shadow-glow-blue'
+              ? 'bg-white/15 text-white border border-white/25'
               : 'text-white/60 hover:text-white hover:bg-white/5'
           )}
         >
@@ -252,9 +252,9 @@ export default function AdminDashboardPage() {
         <button
           onClick={() => setActiveTab('users')}
           className={clsx(
-            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all',
+            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide',
             activeTab === 'users'
-              ? 'bg-brand-blue text-white shadow-glow-blue'
+              ? 'bg-white/15 text-white border border-white/25'
               : 'text-white/60 hover:text-white hover:bg-white/5'
           )}
         >
@@ -265,9 +265,9 @@ export default function AdminDashboardPage() {
         <button
           onClick={() => setActiveTab('scans')}
           className={clsx(
-            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all',
+            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide',
             activeTab === 'scans'
-              ? 'bg-brand-blue text-white shadow-glow-blue'
+              ? 'bg-white/15 text-white border border-white/25'
               : 'text-white/60 hover:text-white hover:bg-white/5'
           )}
         >
@@ -278,9 +278,9 @@ export default function AdminDashboardPage() {
         <button
           onClick={() => setActiveTab('logs')}
           className={clsx(
-            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide transition-all',
+            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold tracking-wide',
             activeTab === 'logs'
-              ? 'bg-brand-blue text-white shadow-glow-blue'
+              ? 'bg-white/15 text-white border border-white/25'
               : 'text-white/60 hover:text-white hover:bg-white/5'
           )}
         >
@@ -329,7 +329,7 @@ export default function AdminDashboardPage() {
               <p className="text-3xl font-bold text-brand-blue tracking-tight">{stats.active_sessions}</p>
               <p className="text-[10px] text-status-safe flex items-center gap-1">
 
-                <span className="w-1.5 h-1.5 rounded-full bg-status-safe animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-status-safe" />
                 Live authenticated sessions
               </p>
             </GlassCard>
