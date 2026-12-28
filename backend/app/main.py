@@ -93,10 +93,30 @@ if isinstance(allowed_hosts, str):
 # In production, restrict wildcard hosts to known deployment domains if unconfigured
 if settings.APP_ENV == "production" and (allowed_hosts == ["*"] or not allowed_hosts):
     logger.warning("Wildcard ALLOWED_HOSTS detected in production; restricting to platform domains")
-    allowed_hosts = ["*.railway.app", "*.up.railway.app", "*.vercel.app", "localhost", "127.0.0.1"]
+    allowed_hosts = [
+        "*.ecs.ap-south-1.on.aws",
+        "*.on.aws",
+        "*.cs.amazonlightsail.com",
+        "*.railway.app",
+        "*.up.railway.app",
+        "*.vercel.app",
+        "localhost",
+        "127.0.0.1",
+    ]
+
+
+class HealthExemptTrustedHostMiddleware(TrustedHostMiddleware):
+    """Allow load-balancer / container IP probes on /health while enforcing Host on API traffic."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") in ("/health", "/api/v1/health"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
 
 app.add_middleware(
-    TrustedHostMiddleware,
+    HealthExemptTrustedHostMiddleware,
     allowed_hosts=allowed_hosts,
 )
 

@@ -355,6 +355,7 @@ export default function LiveCameraScanPage() {
 
   const [sessionId] = useState(() => `sess_${Math.random().toString(36).substring(2, 10)}`)
   const [isCameraActive, setIsCameraActive] = useState(false)
+  const [isStartingCamera, setIsStartingCamera] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysisResult, setAnalysisResult] = useState<LiveFrameResult | null>(null)
@@ -412,28 +413,121 @@ export default function LiveCameraScanPage() {
     loadTrainingStats()
   }, [])
 
-  // Start Camera
-  const startCamera = async () => {
-    setCameraError(null)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          facingMode: 'user',
-        },
-        audio: false,
-      })
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        videoRef.current.play()
+  const attachAndPlayStream = async (video: HTMLVideoElement, stream: MediaStream) => {
+    video.muted = true
+    video.autoplay = true
+    video.playsInline = true
+    video.setAttribute('playsinline', 'true')
+    video.setAttribute('webkit-playsinline', 'true')
+    video.srcObject = stream
+
+    const tryPlay = async () => {
+      try {
+        await video.play()
+      } catch {
+        // Mobile Safari/Chrome may defer playback until loadedmetadata fires
       }
+    }
+
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      await tryPlay()
+    } else {
+      await new Promise<void>((resolve) => {
+        const onReady = () => {
+          video.removeEventListener('loadedmetadata', onReady)
+          resolve()
+        }
+        video.addEventListener('loadedmetadata', onReady, { once: true })
+        setTimeout(onReady, 800)
+      })
+      await tryPlay()
+    }
+  }
+
+  // Start Camera with progressive constraints + iOS/mobile playback safeguards
+  const startCamera = async () => {
+    if (isStartingCamera) return
+    setCameraError(null)
+
+    if (typeof window === 'undefined' || !navigator?.mediaDevices?.getUserMedia) {
+      const msg =
+        window?.isSecureContext === false
+          ? 'Camera requires a secure HTTPS connection (or localhost).'
+          : 'Camera API is unavailable in this browser. Open in Safari, Chrome, or Edge.'
+      setCameraError(msg)
+      toast.error(msg)
+      return
+    }
+
+    // Release any stale tracks before requesting hardware access again
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
+
+    setIsStartingCamera(true)
+    try {
+      const attempts: MediaStreamConstraints[] = [
+        { video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: 'user' } }, audio: false },
+        { video: { facingMode: 'user' }, audio: false },
+        { video: true, audio: false },
+      ]
+
+      let stream: MediaStream | null = null
+      let lastErr: any = null
+
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints)
+          break
+        } catch (err: any) {
+          lastErr = err
+          if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'SecurityError') {
+            throw err
+          }
+        }
+      }
+
+      // Fallback to explicit videoinput device IDs if generic constraints failed
+      if (!stream && navigator.mediaDevices.enumerateDevices) {
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+        for (const dev of devices) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: dev.deviceId } },
+              audio: false,
+            })
+            break
+          } catch (err: any) {
+            lastErr = err
+          }
+        }
+      }
+
+      if (!stream) {
+        throw lastErr || new Error('No accessible camera device found.')
+      }
+
       streamRef.current = stream
+      if (videoRef.current) {
+        await attachAndPlayStream(videoRef.current, stream)
+      }
       setIsCameraActive(true)
       toast.success('Live camera stream initiated')
     } catch (err: any) {
-      setCameraError(err.message || 'Unable to access camera. Check device permissions.')
-      toast.error('Camera access denied or unavailable')
+      const name = err?.name || ''
+      let msg = err?.message || 'Unable to access camera. Check device permissions.'
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        msg = 'Camera permission denied. Allow camera access in your browser site settings and retry.'
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        msg = 'No camera detected on this device.'
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        msg = 'Camera is currently in use by another application or browser tab. Close it and retry.'
+      }
+      setCameraError(msg)
+      toast.error(msg)
+    } finally {
+      setIsStartingCamera(false)
     }
   }
 
@@ -448,6 +542,14 @@ export default function LiveCameraScanPage() {
     }
     setIsCameraActive(false)
   }
+
+  useEffect(() => {
+    if (isCameraActive && videoRef.current && streamRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current || videoRef.current.paused) {
+        attachAndPlayStream(videoRef.current, streamRef.current)
+      }
+    }
+  }, [isCameraActive])
 
   useEffect(() => {
     return () => {
@@ -476,7 +578,7 @@ export default function LiveCameraScanPage() {
   const processFrame = useCallback(async () => {
     if (!videoRef.current || !isCameraActive || isAnalyzingRef.current) return
     const video = videoRef.current
-    if (video.readyState !== video.HAVE_ENOUGH_DATA) return
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0) return
 
     isAnalyzingRef.current = true
     setIsAnalyzing(true)
@@ -846,10 +948,11 @@ export default function LiveCameraScanPage() {
               variant="primary"
               size="md"
               onClick={startCamera}
+              isLoading={isStartingCamera}
               icon={<Camera className="w-4 h-4" />}
               className=""
             >
-              Start Camera
+              {isStartingCamera ? 'Starting...' : 'Start Camera'}
             </GlassButton>
           ) : (
             <GlassButton
@@ -996,10 +1099,11 @@ export default function LiveCameraScanPage() {
           )}
 
           {/* Viewfinder Glass Card */}
-          <div className="relative rounded-4xl glass-floating border border-white/14 overflow-hidden aspect-[4/3] bg-surface flex items-center justify-center shadow-glass-floating">
+          <div className="relative rounded-4xl glass-floating border border-white/14 overflow-hidden min-h-[300px] sm:min-h-0 aspect-[4/3] bg-surface flex items-center justify-center shadow-glass-floating">
             {/* Native Video Feed */}
             <video
               ref={videoRef}
+              autoPlay
               playsInline
               muted
               className={`w-full h-full object-cover transform -scale-x-100 transition-opacity duration-300 ${
@@ -1015,24 +1119,36 @@ export default function LiveCameraScanPage() {
 
             {/* Offline Viewfinder Cover */}
             {!isCameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-4 z-20 bg-[#09090b]/95">
-                <div className="w-14 h-14 rounded-2xl glass-card border border-white/20 flex items-center justify-center text-white">
-                  <Camera className="w-7 h-7" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center space-y-3 z-20 bg-[#09090b]/95 overflow-y-auto">
+                {cameraError && (
+                  <div className="w-full max-w-md p-3 rounded-xl bg-status-danger/20 border border-status-danger/40 flex items-start gap-2 text-left text-xs text-status-danger">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                    <span>{cameraError}</span>
+                  </div>
+                )}
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl glass-card border border-white/20 flex items-center justify-center text-white">
+                  <Camera className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
                 <div className="max-w-md">
-                  <h3 className="text-xl font-bold text-white tracking-tight">Camera Feed Offline</h3>
+                  <h3 className="text-lg sm:text-xl font-bold text-white tracking-tight">Camera Feed Offline</h3>
                   <p className="text-xs text-white/55 mt-1 leading-relaxed">
                     Allow camera access to run local liveness and screen detection.
                   </p>
                 </div>
-                <GlassButton variant="primary" size="md" onClick={startCamera} icon={<Camera className="w-4 h-4" />}>
-                  Allow Camera Access
+                <GlassButton
+                  variant="primary"
+                  size="md"
+                  onClick={startCamera}
+                  isLoading={isStartingCamera}
+                  icon={<Camera className="w-4 h-4" />}
+                >
+                  {isStartingCamera ? 'Opening Camera...' : cameraError ? 'Retry Camera Access' : 'Allow Camera Access'}
                 </GlassButton>
               </div>
             )}
 
-            {/* Error Message */}
-            {cameraError && (
+            {/* Error Message while camera active */}
+            {isCameraActive && cameraError && (
               <div className="absolute top-4 left-4 right-4 z-30 p-3.5 rounded-xl bg-status-danger/20 border border-status-danger/40 flex items-center gap-2.5 text-xs text-status-danger">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 <span>{cameraError}</span>
